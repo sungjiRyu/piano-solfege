@@ -26,12 +26,15 @@ def split_by_font(text, font, fallback):
     return runs
 
 
-def render_pdf(pdf_path, layout, style):
+def render_pdf(source, layout, style):
     """원본 PDF에 계이름을 그려서 PDF 바이트로 돌려준다. 원본 파일은 바꾸지 않는다.
+
+    source: PDF 파일 경로, 또는 PDF 바이트 (웹 서버는 디스크에 쓰지 않고 바이트로 넘긴다)
 
     계이름은 "계이름" 레이어에만 그린다 (layer.py). 다시 올라오면 이 레이어만 지울 수 있다.
     """
-    doc = pymupdf.open(pdf_path)
+    doc = (pymupdf.open(stream=source, filetype="pdf") if isinstance(source, (bytes, bytearray))
+           else pymupdf.open(source))
     font, fallback = load_font(style.font), load_font(FALLBACK_FONT)
     color = style.rgb()
     layer = add_layer(doc)

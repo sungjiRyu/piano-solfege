@@ -1,10 +1,18 @@
-"""웹 서버: 업로드 → 악보 검사 → 악보 인식(대기열) → 미리보기 데이터 → PDF 다운로드.
+"""웹 서버: 업로드 → 악보 검사 → 악보 인식(대기열) → 결과를 브라우저로 보내고 바로 삭제 → PDF 만들기.
+
+서버는 변환이 끝나면 업로드한 악보를 아무것도 보관하지 않는다.
+- 업로드 파일은 Audiveris가 읽는 동안에만 디스크에 있고, 끝나는 즉시 지운다
+- 결과(페이지 이미지, 크기별 계이름 위치)는 브라우저가 한 번 받아가면 메모리에서도 지운다
+- PDF 다운로드는 브라우저가 원본을 다시 보내면 그 요청 안에서 만들어 돌려주고 바로 버린다
 
 실행: .venv/bin/uvicorn server.app:app --port 8000   (프로젝트 폴더에서)
 로그: 실행한 터미널 창 + logs/server.log
 """
+import base64
+import gzip
 import json
 import logging
+import math
 import re
 import shutil
 import threading
@@ -18,9 +26,10 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pymupdf
-from fastapi import FastAPI, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from piano_solfege.layer import looks_labeled, strip_labels
 from piano_solfege.layout import layout_document
@@ -39,6 +48,13 @@ MAX_BYTES = 20 * 1024 * 1024   # 업로드 최대 20MB
 MAX_PAGES = 10                 # 최대 10페이지
 MAX_CONCURRENT = 2             # 동시에 악보 인식하는 개수 (서버 부담의 대부분)
 PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200% 확대에서도 흐리지 않게)
+SIZE_STEP = 0.1                # 크기 막대의 한 칸. 이 칸마다 계이름 위치를 미리 계산해서 브라우저로 보낸다
+RESULT_TTL = 120               # 변환이 끝났는데 브라우저가 결과를 안 받아가면 이 시간(초) 뒤에 메모리에서 버린다
+ERROR_TTL = 300                # 실패한 작업의 안내 문구를 보관하는 시간 (초)
+SWEEP_SECONDS = 15             # 오래된 작업을 치우는 간격 (초)
+MAX_LAYOUT_BYTES = 8 * 1024 * 1024  # 다운로드 때 받는 계이름 위치 데이터 최대 크기
+MAX_LABELS = 20000             # 문서 하나의 계이름 최대 개수 (다운로드 때 받은 데이터 검사)
+NO_STORE = {"Cache-Control": "no-store"}  # 사용자의 악보 데이터는 브라우저나 중간 서버가 보관하지 않게 한다
 # 악보 인식 시간 제한: 기본 60초 + 페이지당 30초 (보통은 페이지당 6~10초)
 OMR_TIMEOUT_BASE, OMR_TIMEOUT_PER_PAGE = 60, 30
 
@@ -49,7 +65,7 @@ OMR_TIMEOUT_BASE, OMR_TIMEOUT_PER_PAGE = 60, 30
 ETA_BASE = 1.0          # Audiveris 시작 등 고정 시간 (초)
 ETA_PER_STAFF = 0.57    # 오선 하나당 초 (처음 값)
 ETA_LEARN = 0.3         # 새 측정값을 얼마나 반영할지
-ETA_AFTER = 0.3         # 인식 뒤 계이름 달기 (초)
+ETA_AFTER = 1.0         # 인식 뒤 크기별 계이름 위치 계산과 결과 만들기 (초)
 TIMING_FILE = ROOT / "data" / "timing.json"
 _timing_lock = threading.Lock()
 
@@ -106,10 +122,17 @@ logging.getLogger("uvicorn.access").addFilter(_HidePolling())
 executor = ThreadPoolExecutor(max_workers=MAX_CONCURRENT)
 
 
+_stop_sweeper = threading.Event()
+
+
 @asynccontextmanager
 async def lifespan(app):
+    # 서버가 갑자기 꺼졌을 때 남은 업로드 파일이 있으면 시작하면서 지운다
+    shutil.rmtree(DATA_DIR, ignore_errors=True)
+    _stop_sweeper.clear()
+    threading.Thread(target=sweeper, name="sweeper", daemon=True).start()
     yield
-    # 서버를 끌 때 업로드 파일을 지운다 (MVP: 작업은 메모리에만 있으므로 재시작하면 어차피 쓸 수 없음)
+    _stop_sweeper.set()
     executor.shutdown(wait=False, cancel_futures=True)
     shutil.rmtree(DATA_DIR, ignore_errors=True)
 
@@ -120,7 +143,6 @@ app = FastAPI(title="계이름 악보", lifespan=lifespan)
 @dataclass
 class Job:
     id: str
-    filename: str
     pages: int
     page_sizes: list
     status: str = "queued"      # queued → processing → done / error
@@ -133,11 +155,11 @@ class Job:
     omr_started: float = 0.0    # 인식을 시작한 시각
     error: str | None = None
     created: float = field(default_factory=time.time)
-    sheets: list | None = None  # 인식 결과 (배치를 다른 크기로 다시 계산할 때 사용)
-    layouts: dict = field(default_factory=dict)  # 크기 -> 배치 데이터
+    finished: float = 0.0       # 끝난(done/error) 시각. 이 뒤로 TTL이 지나면 메모리에서도 버린다
     skipped: list = field(default_factory=list)  # 계이름을 달지 못한 페이지 번호 (악보가 아니거나 인식 실패)
     reuploaded: bool = False    # 우리가 계이름을 달았던 PDF를 다시 올렸는지 (기존 계이름은 지우고 시작)
     prev_style: dict | None = None  # 그 PDF를 만들 때 고른 스타일
+    result_gz: bytes | None = None  # 브라우저로 보낼 결과(압축한 JSON). 한 번 받아가면 지운다
 
     @property
     def dir(self):
@@ -153,9 +175,74 @@ jobs: dict[str, Job] = {}
 jobs_lock = threading.Lock()
 
 
+def size_steps():
+    """크기 막대가 멈출 수 있는 값들 (예: 0.6, 0.7, ..., 2.0)"""
+    n = round((SIZE_MAX - SIZE_MIN) / SIZE_STEP)
+    return [round(SIZE_MIN + i * SIZE_STEP, 1) for i in range(n + 1)]
+
+
+def wipe(job: Job):
+    """이 작업의 업로드 파일, 인식 결과, 페이지 이미지를 디스크에서 지운다. 여러 번 불러도 안전하다."""
+    if job.dir.exists():
+        shutil.rmtree(job.dir, ignore_errors=True)
+        log.info("[%s] 서버의 업로드 파일 삭제", job.short)
+
+
+def drop_job(job_id: str):
+    """결과를 브라우저로 보낸 뒤 메모리에서도 지운다."""
+    with jobs_lock:
+        job = jobs.pop(job_id, None)
+    if job:
+        job.result_gz = None
+        log.info("[%s] 결과 전달 완료 → 메모리에서 삭제", job.short)
+
+
+def purge():
+    """끝났는데 아무도 가져가지 않은 작업을 메모리에서 버린다."""
+    now = time.time()
+    with jobs_lock:
+        old = [j for j in jobs.values()
+               if j.finished and now - j.finished > (RESULT_TTL if j.status == "done" else ERROR_TTL)]
+        for j in old:
+            del jobs[j.id]
+    for j in old:
+        j.result_gz = None
+        log.info("[%s] %s초 안에 가져가지 않아 메모리에서 삭제 (%s)", j.short,
+                 RESULT_TTL if j.status == "done" else ERROR_TTL, j.status)
+
+
+def sweeper():
+    while not _stop_sweeper.wait(SWEEP_SECONDS):
+        try:
+            purge()
+        except Exception:
+            log.exception("오래된 작업 정리 실패")
+
+
 # ---------------------------------------------------------------------------
 # 작업 처리 (대기열의 일꾼 스레드에서 실행)
 # ---------------------------------------------------------------------------
+
+def build_result(job: Job, sheets):
+    """브라우저로 보낼 결과를 만든다: 페이지 이미지 + 크기별 계이름 위치.
+
+    브라우저가 이 결과만으로 페이지 넘기기, 확대, 글꼴/색/손/크기 바꾸기를 모두 한다.
+    파이썬 객체로 두면 메모리를 많이 쓰므로 바로 JSON으로 만들어 압축해서 보관한다.
+    """
+    layouts = {f"{z:.1f}": layout_document(sheets, job.page_sizes, z) for z in size_steps()}
+    pages = []
+    for i in range(job.pages):
+        png = (job.dir / f"page-{i + 1}.png").read_bytes()
+        pages.append({"image": "data:image/png;base64," + base64.b64encode(png).decode()})
+    raw = json.dumps({
+        "pages": pages, "layouts": layouts, "skipped": job.skipped,
+        "reuploaded": job.reuploaded, "prev_style": job.prev_style,
+    }, ensure_ascii=False, separators=(",", ":")).encode()
+    base = layouts[f"{Style.size:.1f}"]
+    labels = [l for p in base["pages"] for l in p["labels"]]
+    stats = {"labels": len(labels), "collisions": sum(l["collision"] for l in labels), "raw": len(raw)}
+    return gzip.compress(raw, 6), stats
+
 
 def process(job: Job):
     job.status = "processing"
@@ -165,7 +252,7 @@ def process(job: Job):
     try:
         pdf = job.dir / "original.pdf"
 
-        # 미리보기용 페이지 이미지 (계이름 없는 원본)
+        # 진행 화면에서 지금 읽는 페이지를 보여주기 위한 페이지 이미지 (계이름 없는 원본)
         with pymupdf.open(pdf) as doc:
             for i, page in enumerate(doc):
                 page.get_pixmap(dpi=PREVIEW_DPI).save(job.dir / f"page-{i + 1}.png")
@@ -198,17 +285,17 @@ def process(job: Job):
         if not any(s and s.heads for s in sheets):
             raise OmrError(NOT_MUSIC)
         assign_labels(sheets)
-        job.sheets = sheets
         job.skipped = [i + 1 for i, s in enumerate(sheets) if not (s and s.heads)]
-        layout = get_layout(job, 1.0)
+        result, stats = build_result(job, sheets)
 
-        labels = [l for p in layout["pages"] for l in p["labels"]]
-        log.info("[%s] 완료 %.1f초: 음표 %d개, 계이름 %d곳 (겹침 의심 %d곳), 건너뛴 페이지 %s",
+        log.info("[%s] 완료 %.1f초: 음표 %d개, 계이름 %d곳 (겹침 의심 %d곳), 건너뛴 페이지 %s, 결과 %dKB(압축 전 %dKB)",
                  job.short, time.time() - started, sum(len(s.heads) for s in sheets if s),
-                 len(labels), sum(l["collision"] for l in labels), job.skipped or "없음")
-        job.progress = 1.0
-        job.stage = "done"
-        job.status = "done"
+                 stats["labels"], stats["collisions"], job.skipped or "없음", len(result) // 1024, stats["raw"] // 1024)
+        # 결과를 메모리에 만들었으니 디스크의 업로드 파일은 바로 지운다 (상태를 '완료'로 바꾸기 전에)
+        wipe(job)
+        job.result_gz = result
+        job.finished = time.time()
+        job.progress, job.stage, job.status = 1.0, "done", "done"
     except OmrTimeout as e:
         log.warning("[%s] 시간 초과: %s", job.short, e)
         job.status, job.error = "error", TOO_SLOW
@@ -219,14 +306,10 @@ def process(job: Job):
     except Exception as e:  # 예상하지 못한 오류도 사용자에게 알린다
         log.exception("[%s] 예상하지 못한 오류", job.short)
         job.status, job.error = "error", f"처리 중 오류가 났어요: {e}"
-
-
-def get_layout(job: Job, size: float):
-    """크기별 배치 데이터. 한 번 계산하면 저장해두고 다시 쓴다."""
-    key = round(size, 2)
-    if key not in job.layouts:
-        job.layouts[key] = layout_document(job.sheets, job.page_sizes, key)
-    return job.layouts[key]
+    finally:
+        wipe(job)  # 성공이든 실패든 디스크에 남기지 않는다
+        if job.status == "error":
+            job.finished = time.time()
 
 
 def find_job(job_id: str) -> Job:
@@ -239,6 +322,29 @@ def find_job(job_id: str) -> Job:
 def require_done(job: Job):
     if job.status != "done":
         raise HTTPException(409, "아직 변환이 끝나지 않았어요.")
+
+
+async def read_pdf_upload(file: UploadFile):
+    """올라온 PDF를 검사해서 (바이트, 페이지 크기 목록)을 돌려준다. 업로드와 다운로드가 같이 쓴다."""
+    data = await file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, f"파일이 너무 커요. {MAX_BYTES // 1024 // 1024}MB 이하로 올려주세요.")
+    if not data.startswith(b"%PDF"):
+        raise HTTPException(415, "PDF 파일만 올릴 수 있어요.")
+    try:
+        with pymupdf.open(stream=data, filetype="pdf") as doc:
+            if doc.needs_pass:
+                raise HTTPException(400, "암호가 걸린 PDF는 사용할 수 없어요.")
+            page_sizes = [(p.rect.width, p.rect.height) for p in doc]
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(400, "PDF를 열 수 없어요. 파일이 손상되지 않았는지 확인해주세요.")
+    if not page_sizes:
+        raise HTTPException(400, "빈 PDF예요.")
+    if len(page_sizes) > MAX_PAGES:
+        raise HTTPException(400, f"{MAX_PAGES}페이지 이하의 악보만 올릴 수 있어요. (지금 {len(page_sizes)}페이지)")
+    return data, page_sizes
 
 
 # ---------------------------------------------------------------------------
@@ -258,24 +364,7 @@ def styles():
 
 @app.post("/api/jobs")
 async def create_job(file: UploadFile):
-    data = await file.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, f"파일이 너무 커요. {MAX_BYTES // 1024 // 1024}MB 이하로 올려주세요.")
-    if not data.startswith(b"%PDF"):
-        raise HTTPException(415, "PDF 파일만 올릴 수 있어요.")
-    try:
-        with pymupdf.open(stream=data, filetype="pdf") as doc:
-            if doc.needs_pass:
-                raise HTTPException(400, "암호가 걸린 PDF는 사용할 수 없어요.")
-            page_sizes = [(p.rect.width, p.rect.height) for p in doc]
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(400, "PDF를 열 수 없어요. 파일이 손상되지 않았는지 확인해주세요.")
-    if not page_sizes:
-        raise HTTPException(400, "빈 PDF예요.")
-    if len(page_sizes) > MAX_PAGES:
-        raise HTTPException(400, f"{MAX_PAGES}페이지 이하의 악보만 올릴 수 있어요. (지금 {len(page_sizes)}페이지)")
+    data, page_sizes = await read_pdf_upload(file)
 
     # 이미 계이름을 단 PDF면 계이름 레이어를 지워서 원본 악보로 되돌린다 (두 겹으로 찍히지 않게)
     try:
@@ -287,17 +376,16 @@ async def create_job(file: UploadFile):
     if not layer_info["found"]:
         n = looks_labeled(data)
         if n:
-            log.info("계이름 악보로 보여서 거절 (레이어 없음, 계이름 %d곳): %s", n, file.filename)
+            log.info("계이름 악보로 보여서 거절 (레이어 없음, 계이름 %d곳)", n)
             raise HTTPException(422, ALREADY_LABELED)
 
-    job = Job(id=uuid.uuid4().hex, filename=file.filename or "악보.pdf",
-              pages=len(page_sizes), page_sizes=page_sizes,
+    job = Job(id=uuid.uuid4().hex, pages=len(page_sizes), page_sizes=page_sizes,
               reuploaded=layer_info["found"], prev_style=layer_info["style"])
     job.dir.mkdir(parents=True)
     (job.dir / "original.pdf").write_bytes(data)
     with jobs_lock:
         jobs[job.id] = job
-    log.info("[%s] 업로드: %d페이지, %.1fMB", job.short, job.pages, len(data) / 1024 / 1024)
+    log.info("[%s] 업로드: %d페이지, %.1fMB (변환이 끝나면 바로 삭제)", job.short, job.pages, len(data) / 1024 / 1024)
     if job.reuploaded:
         log.info("[%s] 계이름 악보 재업로드 → 기존 계이름 %d묶음 지움 (이전 스타일 %s)",
                  job.short, layer_info["removed"], job.prev_style)
@@ -314,11 +402,11 @@ def job_status(job_id: str):
         busy = sum(1 for j in jobs.values()
                    if j.status in ("queued", "processing") and j.created < job.created)
         ahead = max(0, busy - MAX_CONCURRENT + 1)
-    return {"id": job.id, "status": job.status, "progress": round(job.progress, 3),
-            "stage": job.stage, "page_index": job.page_index, "music_pages": job.music_pages,
-            "eta": remaining_seconds(job),
-            "ahead": ahead, "pages": job.pages, "filename": job.filename, "error": job.error,
-            "skipped": job.skipped, "reuploaded": job.reuploaded, "prev_style": job.prev_style}
+    return Response(json.dumps({
+        "id": job.id, "status": job.status, "progress": round(job.progress, 3),
+        "stage": job.stage, "page_index": job.page_index, "music_pages": job.music_pages,
+        "eta": remaining_seconds(job), "ahead": ahead, "pages": job.pages, "error": job.error,
+    }), media_type="application/json", headers=NO_STORE)
 
 
 def remaining_seconds(job: Job):
@@ -345,39 +433,102 @@ def remaining_seconds(job: Job):
 
 @app.get("/api/jobs/{job_id}/pages/{n}")
 def page_image(job_id: str, n: int):
+    """변환하는 동안 진행 화면에 보여주는 원본 페이지. 변환이 끝나면 파일이 지워져서 더는 없다."""
     job = find_job(job_id)
     path = job.dir / f"page-{n}.png"
     if not 1 <= n <= job.pages or not path.exists():
         raise HTTPException(404, "페이지가 없어요.")
-    return FileResponse(path, media_type="image/png")
+    return FileResponse(path, media_type="image/png", headers=NO_STORE)
 
 
-@app.get("/api/jobs/{job_id}/layout")
-def layout(job_id: str, size: float = Query(Style.size, ge=SIZE_MIN, le=SIZE_MAX)):
+@app.get("/api/jobs/{job_id}/result")
+def job_result(job_id: str, background: BackgroundTasks):
+    """변환 결과를 한 번만 내려준다. 보낸 뒤에는 서버 메모리에서도 지운다."""
     job = find_job(job_id)
     require_done(job)
-    return get_layout(job, size)
+    body = job.result_gz
+    if body is None:
+        raise HTTPException(410, "결과를 이미 가져갔어요. 악보를 다시 올려주세요.")
+    log.info("[%s] 결과 전달: %dKB", job.short, len(body) // 1024)
+    background.add_task(drop_job, job.id)
+    return Response(body, media_type="application/json", headers={"Content-Encoding": "gzip", **NO_STORE})
 
 
-@app.get("/api/jobs/{job_id}/download")
-def download(job_id: str, font: str = Style.font, color: str = Style.color,
-             size: float = Query(Style.size, ge=SIZE_MIN, le=SIZE_MAX), hands: str = Style.hands):
-    job = find_job(job_id)
-    require_done(job)
+LABEL_TEXT = re.compile(r"^[도레미파솔라시](##|#|♭♭|♭)?$")  # solfege.py가 만드는 계이름 모양
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def check_layout(layout, page_sizes):
+    """다운로드 때 브라우저가 보낸 계이름 위치 데이터를 검사한다 (사용자가 보낸 값이라 믿지 않는다)."""
+    def bad():
+        raise HTTPException(400, "계이름 위치 데이터가 올바르지 않아요. 악보를 다시 올려주세요.")
+
+    if not isinstance(layout, dict) or not isinstance(layout.get("pages"), list):
+        bad()
+    if len(layout["pages"]) != len(page_sizes) or not _number(layout.get("size")):
+        bad()
+    total = 0
+    for page, (w, h) in zip(layout["pages"], page_sizes):
+        labels = page.get("labels") if isinstance(page, dict) else None
+        if not isinstance(labels, list):
+            bad()
+        total += len(labels)
+        if total > MAX_LABELS:
+            bad()
+        for l in labels:
+            if not isinstance(l, dict):
+                bad()
+            lines = l.get("lines")
+            if not (isinstance(lines, list) and 1 <= len(lines) <= 8
+                    and all(isinstance(t, str) and LABEL_TEXT.match(t) for t in lines)):
+                bad()
+            x, y, fs = l.get("x"), l.get("y"), l.get("font_size")
+            if not (_number(x) and _number(y) and _number(fs)):
+                bad()
+            if not (-100 <= x <= w + 100 and -100 <= y <= h + 100 and 1 <= fs <= 100):
+                bad()
+            if l.get("hand", "right") not in ("right", "left"):
+                bad()
+
+
+@app.post("/api/render")
+async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.font),
+                 color: str = Form(Style.color), hands: str = Form(Style.hands)):
+    """PDF를 만들어 돌려준다. 서버에 저장된 게 없으므로 브라우저가 원본 PDF와 계이름 위치를 다시 보낸다.
+
+    받은 파일은 이 요청 안에서만 메모리에 있고, 응답을 보내면 버려진다 (디스크에 쓰지 않는다).
+    """
+    data, page_sizes = await read_pdf_upload(file)
+    raw = await layout.read(MAX_LAYOUT_BYTES + 1)
+    if len(raw) > MAX_LAYOUT_BYTES:
+        raise HTTPException(413, "계이름 위치 데이터가 너무 커요.")
     try:
-        style = Style(font, color, size, hands).validate()
+        lay = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "계이름 위치 데이터를 읽을 수 없어요.")
+    check_layout(lay, page_sizes)
+    try:
+        style = Style(font, color, float(lay["size"]), hands).validate()
     except ValueError as e:
         raise HTTPException(400, str(e))
-    pdf = render_pdf(job.dir / "original.pdf", get_layout(job, size), style)
-    log.info("[%s] 다운로드: %s / %s / 크기 %.1f / %s (%dKB)", job.short, style.font, style.color, size,
+
+    def make():
+        clean, _ = strip_labels(data)  # 다시 올렸던 악보면 이전 계이름은 지우고 새로 단다
+        return render_pdf(clean, lay, style)
+
+    pdf = await run_in_threadpool(make)
+    log.info("PDF 만들기: %s / %s / 크기 %.1f / %s (%dKB, 저장하지 않음)", style.font, style.color, style.size,
              HANDS[style.hands], len(pdf) // 1024)
     # 맥에서 올린 한글 파일 이름은 자모가 풀린 형태(NFD)일 수 있어서 합친 형태(NFC)로 맞춘다
-    stem = unicodedata.normalize("NFC", Path(job.filename).stem)
+    stem = unicodedata.normalize("NFC", Path(file.filename or "악보.pdf").stem)
     if stem.endswith("_계이름"):  # 다시 올린 파일이면 '_계이름_계이름'이 되지 않게
         stem = stem[: -len("_계이름")]
     name = f"{stem}_계이름.pdf"
     return Response(pdf, media_type="application/pdf", headers={
-        "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}"})
+        "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}", **NO_STORE})
 
 
 # 폰트(미리보기 웹폰트)와 화면 파일. API 경로보다 뒤에 등록해야 API가 가려지지 않는다.
