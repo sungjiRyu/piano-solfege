@@ -8,31 +8,63 @@
 </head>
 <body>
   <header class="top">
-    <a class="brand" href="./">계이름 악보</a>
-    <p class="tagline">피아노 악보 PDF에 도·레·미를 달아드려요</p>
+    <a class="brand" href="./">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M9 17.5a2.5 2.5 0 1 1-2-2.45V5.2a1 1 0 0 1 .76-.97l10-2.5A1 1 0 0 1 19 2.7V15.5a2.5 2.5 0 1 1-2-2.45V6.03l-8 2v9.47Z"/></svg>
+      </span>
+      계이름 악보
+    </a>
   </header>
 
   <main>
     <!-- ① 업로드 -->
-    <section id="step-upload" class="step">
-      <label id="dropzone" class="dropzone" tabindex="0">
-        <input id="file" type="file" accept="application/pdf,.pdf" hidden>
-        <span class="drop-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
-        </span>
-        <span class="drop-title">악보 PDF를 여기에 끌어다 놓으세요</span>
-        <span class="drop-sub">또는 클릭해서 파일 고르기 · 20MB, 10페이지까지</span>
-      </label>
-      <p id="upload-error" class="error" role="alert" hidden></p>
+    <section id="step-upload" class="step step-upload">
+      <div class="hero">
+        <div class="hero-main">
+          <span class="badge">🎹 피아노 초보자를 위한 악보 도우미</span>
+          <h1 class="hero-title">음표 밑에 <em>계이름</em>을<br>달아드려요</h1>
+          <p class="hero-sub">악보 PDF를 올리면 음표마다 한글 계이름을 적어드려요.<br>
+            원본 악보는 그대로 두고 계이름만 더해요.</p>
 
-      <details id="style-slot-upload" class="style-details">
-        <summary>계이름 스타일 미리 고르기 <span class="muted">(변환 후에도 바꿀 수 있어요)</span></summary>
-      </details>
+          <label id="dropzone" class="dropzone" tabindex="0">
+            <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+            <span class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            </span>
+            <span class="drop-title">악보 PDF를 여기에 끌어다 놓으세요</span>
+            <span class="drop-sub">또는 <u>클릭해서 파일 고르기</u> · 20MB, 10페이지까지</span>
+          </label>
+          <p id="upload-error" class="error" role="alert" hidden></p>
 
-      <ul class="notes">
-        <li>컴퓨터로 만든 깔끔한 악보 PDF에서 가장 잘 돼요.</li>
-        <li>휴대폰으로 찍은 사진이나 손글씨 악보는 아직 지원하지 않아요.</li>
-      </ul>
+          <details id="style-slot-upload" class="style-details">
+            <summary>🎨 계이름 스타일 미리 고르기 <span class="muted">(변환 후에도 바꿀 수 있어요)</span></summary>
+          </details>
+
+          <ul class="notes">
+            <li><span class="note-ok" aria-hidden="true">✓</span> 컴퓨터로 만든 깔끔한 악보 PDF에서 가장 잘 돼요.</li>
+            <li><span class="note-no" aria-hidden="true">!</span> 휴대폰 사진이나 손글씨 악보는 아직 지원하지 않아요.</li>
+          </ul>
+        </div>
+
+        <figure class="example" aria-label="변환 예시">
+          <div class="example-card">
+            <span class="pill">원본 악보</span>
+            <img src="img/example-before.png" alt="계이름이 없는 원본 악보" width="696" height="318">
+          </div>
+          <div class="example-arrow" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
+          </div>
+          <div class="example-card example-after">
+            <span class="pill pill-accent">계이름이 달린 악보</span>
+            <!-- 결과 화면과 같은 방식: 원본 이미지 + 계이름 글자 층. 스타일을 바꾸면 바로 반영된다 -->
+            <div class="example-sheet" id="example-sheet" role="img" aria-label="음표마다 아래에 한글 계이름이 적힌 악보">
+              <img src="img/example-before.png" alt="" width="696" height="318">
+              <div class="labels" id="example-labels"></div>
+            </div>
+          </div>
+          <figcaption>예시: 바흐 「미뉴에트 G장조」 첫 두 마디 · 스타일을 고르면 여기에 바로 보여요</figcaption>
+        </figure>
+      </div>
     </section>
 
     <!-- ② 변환 중 -->
@@ -85,6 +117,12 @@
       </div>
     </section>
   </main>
+
+  <footer class="foot">
+    악보 인식: <a href="https://github.com/Audiveris/audiveris" target="_blank" rel="noopener">Audiveris</a> ·
+    글꼴: 나눔고딕, 도현, 주아, 고운돋움, 나눔명조, 나눔펜 (SIL Open Font License) ·
+    예시 악보: <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a> (퍼블릭 도메인)
+  </footer>
 
   <!-- 스타일 선택 패널: 업로드 화면과 결과 화면이 같은 패널을 옮겨가며 쓴다 -->
   <template id="style-panel-template">

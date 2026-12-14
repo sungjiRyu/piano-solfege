@@ -1,6 +1,8 @@
 // 계이름 악보 화면
 // ① 업로드 → ② 변환 중 → ③ 결과
-// 폰트/색상 변경은 CSS만 바꾼다 (서버 요청 없음). 크기 변경만 배치 데이터를 다시 받는다.
+// 폰트/색상 변경은 CSS만 바꾼다 (서버 요청 없음).
+// 크기 변경: 막대를 끄는 동안 글자를 바로 키우고(CSS), 멈추면 그 크기의 정확한 배치를 받아온다.
+// 첫 화면의 예시 악보도 같은 방식으로 그려서 스타일을 고르면 바로 보인다.
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -14,9 +16,13 @@ const state = {
   filename: "",
   pages: 1,
   page: 1,
-  layout: null,
+  layout: null,         // 지금 화면에 그린 배치 데이터
+  layoutCache: new Map(),  // 크기("1.2") -> 배치 데이터. 한 번 받은 크기는 다시 요청하지 않는다
+  example: null,        // 첫 화면 예시 악보의 크기별 배치 데이터
   pollTimer: null,
 };
+
+const sizeKey = (size) => Number(size).toFixed(1);
 
 // ---------------------------------------------------------------------------
 // 시작
@@ -33,6 +39,7 @@ async function init() {
   applyStyle();
   bindUpload();
   bindResult();
+  loadExample();
 
   // 주소에 작업 번호(#id)가 있으면 이어서 보여준다 → 새로고침해도 작업을 잃지 않는다
   const id = location.hash.slice(1);
@@ -126,11 +133,16 @@ function buildStylePanel() {
   let sizeTimer;
   size.addEventListener("input", () => {
     state.style.size = Number(size.value);
-    panel.querySelector("#size-value").textContent = state.style.size.toFixed(1);
+    panel.querySelector("#size-value").textContent = sizeKey(state.style.size);
     updateDownloadLink();
-    // 크기가 바뀌면 배치(빔 피하기 등)가 달라져서 서버에 다시 요청한다. 연속 조작은 묶어서 한 번만.
+    renderExample();
+    // 1) 바로: 지금 그려진 배치의 글자만 비율대로 키운다 → 막대를 끄는 동안 부드럽게 따라온다
+    if (state.layout) {
+      $("#labels").style.setProperty("--size-ratio", state.style.size / state.layout.size);
+    }
+    // 2) 잠깐 멈추면: 그 크기의 정확한 배치(빔 피하기 등)를 받아와서 바꿔 끼운다
     clearTimeout(sizeTimer);
-    sizeTimer = setTimeout(reloadLayout, 250);
+    sizeTimer = setTimeout(reloadLayout, 120);
   });
 }
 
@@ -155,6 +167,27 @@ function applyStyle() {
   document.documentElement.style.setProperty("--label-font", `"ps-${font}"`);
   document.documentElement.style.setProperty("--label-color", hex);
   updateDownloadLink();
+  renderExample();
+}
+
+// ---------------------------------------------------------------------------
+// 첫 화면 예시 악보 (scripts/make_example.py가 만든 크기별 배치 데이터)
+// ---------------------------------------------------------------------------
+
+async function loadExample() {
+  try {
+    state.example = await (await fetch("img/example-layout.json")).json();
+  } catch {
+    return;  // 예시는 없어도 서비스에 지장 없음
+  }
+  renderExample();
+}
+
+function renderExample() {
+  const ex = state.example;
+  if (!ex) return;
+  const labels = ex.sizes[sizeKey(state.style.size)] || ex.sizes["1.0"];
+  renderLabels($("#example-labels"), { width: ex.width, height: ex.height, labels });
 }
 
 function updateDownloadLink() {
@@ -307,10 +340,18 @@ async function showResult() {
 
 async function reloadLayout() {
   if (!state.jobId) return;
-  const res = await fetch(`/api/jobs/${state.jobId}/layout?size=${state.style.size.toFixed(1)}`);
-  if (!res.ok) return;
-  state.layout = await res.json();
-  if (!$("#step-result").hidden) renderLabels();
+  const key = sizeKey(state.style.size);
+  let layout = state.layoutCache.get(key);
+  if (!layout) {
+    const res = await fetch(`/api/jobs/${state.jobId}/layout?size=${key}`);
+    if (!res.ok) return;
+    layout = await res.json();
+    state.layoutCache.set(key, layout);
+  }
+  // 기다리는 사이에 막대가 또 움직였으면 이 응답은 저장만 하고 그리지 않는다 (처음 받는 배치는 예외)
+  if (key !== sizeKey(state.style.size) && state.layout) return;
+  state.layout = layout;
+  if (!$("#step-result").hidden) renderPageLabels();
 }
 
 function goToPage(n) {
@@ -321,7 +362,13 @@ function goToPage(n) {
   $("#next").disabled = n === state.pages;
   $("#page-img").src = `/api/jobs/${state.jobId}/pages/${n}`;
   $("#page-notice").hidden = state.layout.pages[n - 1].labels.length > 0;
-  renderLabels();
+  renderPageLabels();
+}
+
+function renderPageLabels() {
+  const box = $("#labels");
+  box.style.setProperty("--size-ratio", state.style.size / state.layout.size);
+  renderLabels(box, state.layout.pages[state.page - 1]);
 }
 
 const ZOOMS = [1, 1.5, 2];
@@ -335,27 +382,35 @@ function setZoom(i) {
   $("#zoom-in").disabled = state.zoomIndex === ZOOMS.length - 1;
 }
 
-// 배치 데이터(PDF 좌표, pt)를 페이지 폭 대비 비율로 바꿔서 얹는다 → 화면 크기와 무관하게 정확한 자리
-function renderLabels() {
-  const box = $("#labels");
-  box.replaceChildren();
-  const page = state.layout?.pages[state.page - 1];
-  if (!page) return;
-  const frag = document.createDocumentFragment();
+// 배치 데이터(PDF 좌표, pt)를 페이지 폭 대비 비율로 바꿔서 얹는다 → 화면 크기와 무관하게 정확한 자리.
+// 같은 계이름(id)은 글자 칸을 새로 만들지 않고 자리와 크기만 바꾼다 → CSS transition으로 부드럽게 움직인다.
+function renderLabels(box, page) {
+  if (!box) return;
+  if (!page) return box.replaceChildren();
+  const old = new Map([...box.children].map((d) => [d.dataset.id, d]));
+  const next = [];
   for (const l of page.labels) {
-    const div = document.createElement("div");
-    div.className = "label";
+    let div = old.get(l.id);
+    if (!div) {
+      div = document.createElement("div");
+      div.className = "label";
+      div.dataset.id = l.id;
+    }
     div.style.left = `${(l.x / page.width) * 100}%`;
     div.style.top = `${(l.y / page.height) * 100}%`;
-    div.style.fontSize = `${(l.font_size / page.width) * 100}cqw`;
-    for (const line of l.lines) {
-      const span = document.createElement("span");
-      span.textContent = line;
-      div.appendChild(span);
+    div.style.setProperty("--fs", `${(l.font_size / page.width) * 100}cqw`);
+    const text = l.lines.join("\n");
+    if (div.dataset.text !== text) {
+      div.dataset.text = text;
+      div.replaceChildren(...l.lines.map((line) => {
+        const span = document.createElement("span");
+        span.textContent = line;
+        return span;
+      }));
     }
-    frag.appendChild(div);
+    next.push(div);
   }
-  box.appendChild(frag);
+  box.replaceChildren(...next);
 }
 
 // ---------------------------------------------------------------------------
@@ -368,7 +423,8 @@ function showStep(name) {
 
 function restart() {
   clearTimeout(state.pollTimer);
-  Object.assign(state, { jobId: null, layout: null, page: 1, pages: 1 });
+  Object.assign(state, { jobId: null, layout: null, layoutCache: new Map(), page: 1, pages: 1 });
+  $("#labels").replaceChildren();
   history.replaceState(null, "", location.pathname);
   $(".progress-card").hidden = false;
   $("#progress-error").hidden = true;
