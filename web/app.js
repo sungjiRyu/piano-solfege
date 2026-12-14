@@ -21,7 +21,10 @@ const state = {
   example: null,        // 첫 화면 예시 악보의 크기별 배치 데이터
   styleTouched: false,  // 사용자가 스타일을 직접 바꿨는지 (다시 올린 악보의 이전 스타일을 덮어쓸지 정할 때)
   pollTimer: null,
+  progress: null,       // 변환 중 화면 상태 (예상 시간, 진행 막대, 상식 카드)
 };
+
+const BASE_TITLE = document.title;
 
 const sizeKey = (size) => Number(size).toFixed(1);
 
@@ -305,7 +308,7 @@ async function upload(file) {
   history.replaceState(null, "", `#${body.id}`);
   showStep("progress");
   $("#progress-file").textContent = file.name;
-  setProgress(0, "악보를 읽을 준비를 하고 있어요", "");
+  startProgress();
   poll();
 }
 
@@ -332,29 +335,205 @@ async function poll() {
   if (job.detail) return showProgressError(job.detail);
 
   state.pages = job.pages;
-  if (job.status === "queued") {
-    const msg = job.ahead > 0 ? `앞에 ${job.ahead}개의 악보가 기다리고 있어요` : "곧 시작해요";
-    setProgress(0, "순서를 기다리고 있어요", msg);
-  } else if (job.status === "processing") {
-    const pct = Math.round(job.progress * 100);
-    setProgress(pct, "악보를 읽고 있어요", `${pct}% · ${job.pages}페이지 (페이지당 약 10초)`);
-  } else if (job.status === "done") {
-    setProgress(100, "거의 다 됐어요", "");
+  if (!state.progress) startProgress();  // 새로고침해서 이어 보는 경우
+  if (job.status === "done") {
+    finishProgress();
     return showResult(job);
-  } else if (job.status === "error") {
-    return showProgressError(job.error);
   }
+  if (job.status === "error") return showProgressError(job.error);
+  updateProgress(job);
   state.pollTimer = setTimeout(poll, POLL_MS);
 }
 
-function setProgress(pct, title, detail) {
-  $("#bar-fill").style.width = `${pct}%`;
-  $(".bar").setAttribute("aria-valuenow", pct);
-  $("#progress-title").textContent = title;
-  $("#progress-detail").textContent = detail;
+// ---- 변환 중 화면 ---------------------------------------------------------
+
+// 악보 상식 카드 (초보자용, 짧게)
+const TIPS = [
+  "이 서비스는 <b>고정 도</b>로 읽어요. 어떤 조의 곡이든 건반의 C는 언제나 '도'예요.",
+  "<b>♯(샵)</b>은 반음 올리라는 뜻이에요. 바로 오른쪽 건반을 쳐요.",
+  "<b>♭(플랫)</b>은 반음 내리라는 뜻이에요. 바로 왼쪽 건반을 쳐요.",
+  "<b>♮(제자리표)</b>는 ♯이나 ♭을 풀고 원래 음으로 돌아가라는 뜻이에요.",
+  "마디 안에서 붙은 ♯, ♭은 <b>그 마디가 끝날 때까지</b> 계속 적용돼요.",
+  "악보 맨 앞의 ♯, ♭(<b>조표</b>)은 곡 전체에 적용돼요.",
+  "<b>높은음자리표</b>는 주로 오른손, <b>낮은음자리표</b>는 주로 왼손이 쳐요.",
+  "검은 건반 두 개 묶음의 <b>바로 왼쪽 흰 건반</b>이 '도'예요.",
+  "피아노 한가운데 있는 도를 <b>가온 도</b>라고 해요. 높은음자리표에서는 아래 덧줄 하나에 그려요.",
+  "세로로 겹쳐 그린 음표(<b>화음</b>)는 동시에 눌러요.",
+  "음표 옆에 <b>점</b>이 붙으면 원래 길이의 1.5배만큼 길게 쳐요.",
+  "<b>붙임줄</b>로 이어진 같은 높이의 음은 한 번만 치고 길게 눌러요.",
+  "<b>4/4박자</b>는 한 마디에 4분음표가 4개 들어간다는 뜻이에요.",
+  "<b>p</b>(피아노)는 여리게, <b>f</b>(포르테)는 세게 치라는 뜻이에요.",
+];
+const TIP_MS = 5500;       // 카드가 바뀌는 간격
+const TICK_MS = 250;       // 남은 시간, 진행 막대를 다시 그리는 간격
+const STAGES = ["check", "staff", "notes", "labels"];
+const STAGE_TITLE = {
+  queued: "순서를 기다리고 있어요",
+  check: "악보를 확인하고 있어요",
+  staff: "오선과 음자리표를 찾고 있어요",
+  notes: "음표를 찾고 있어요",
+  labels: "계이름을 달고 있어요",
+};
+
+function startProgress() {
+  stopProgress();
+  const p = (state.progress = {
+    eta: null,          // 화면에 보이는 남은 시간 (초). 1초마다 부드럽게 줄어든다
+    started: null,      // 처리가 시작된 시각 (대기 시간은 빼고 잰다)
+    pct: 0,
+    tip: Math.floor(Math.random() * TIPS.length),
+    scanSrc: "",
+  });
+  $("#bar-fill").style.width = "0%";
+  $("#progress-eta").textContent = "";
+  $("#progress-detail").textContent = "";
+  $("#progress-title").textContent = "악보를 읽을 준비를 하고 있어요";
+  $("#scan").hidden = true;
+  renderStepper({ stage: "check", page_index: 0, music_pages: [] });
+  showTip(p.tip, false);
+  p.tipTimer = setInterval(() => showTip(++p.tip), TIP_MS);
+  p.ticker = setInterval(tickProgress, TICK_MS);
 }
 
+function stopProgress() {
+  const p = state.progress;
+  if (!p) return;
+  clearInterval(p.tipTimer);
+  clearInterval(p.ticker);
+  state.progress = null;
+}
+
+function finishProgress() {
+  renderStepper({ stage: "done" });
+  setBar(100);
+  $("#progress-eta").textContent = "";
+  stopProgress();
+  setTabTitle("✅ 완료");
+}
+
+// 상식 카드 바꾸기: 위로 살짝 밀려나며 사라지고, 새 카드가 아래에서 떠오른다
+function showTip(i, animate = true) {
+  const card = $("#tip-card");
+  const text = TIPS[((i % TIPS.length) + TIPS.length) % TIPS.length];
+  if (!animate) {
+    $("#tip-text").innerHTML = text;
+    return;
+  }
+  card.classList.add("leaving");
+  setTimeout(() => {
+    $("#tip-text").innerHTML = text;
+    card.classList.remove("leaving");
+    card.classList.add("entering");
+    card.offsetHeight;  // 시작 위치를 먼저 그리게 해서 전환이 보이게 한다
+    card.classList.remove("entering");
+  }, 450);
+}
+
+function updateProgress(job) {
+  const p = state.progress;
+  const stage = job.status === "queued" ? "queued" : job.stage || "check";
+  if (stage !== "queued" && !p.started) p.started = Date.now();
+
+  // 남은 시간: 서버 예상이 줄면 따라 내려가고, 늘면 3초 넘게 차이 날 때만 한 번에 1초씩 올린다
+  // (화면 숫자가 오르락내리락하지 않고 거의 줄어들기만 하게)
+  if (job.eta != null) {
+    if (p.eta == null) p.eta = job.eta;
+    else if (job.eta < p.eta) p.eta = (p.eta + job.eta) / 2;
+    else if (job.eta - p.eta > 3) p.eta += 1;
+  }
+
+  $("#progress-title").textContent = STAGE_TITLE[stage] || STAGE_TITLE.check;
+  $("#progress-detail").textContent = stage !== "queued" ? ""
+    : job.ahead > 0 ? `앞에 ${job.ahead}개의 악보가 기다리고 있어요` : "곧 시작해요";
+
+  // 여러 페이지면 페이지마다 오선 → 음표를 되풀이한다. 단계 표시는 뒤로 가지 않게 지금까지 간 곳까지 유지
+  const at = STAGES.indexOf(stage);
+  p.maxStage = Math.max(p.maxStage ?? -1, at);
+  renderStepper({ ...job, stage: at < 0 ? stage : STAGES[p.maxStage] });
+  renderScan(job, stage);
+  tickProgress();
+}
+
+function tickProgress() {
+  const p = state.progress;
+  if (!p || !p.started) {
+    setEta("");
+    return setTabTitle(null);
+  }
+  if (p.eta != null) p.eta = Math.max(0, p.eta - TICK_MS / 1000);
+  const elapsed = (Date.now() - p.started) / 1000;
+  // 진행 막대: 지난 시간 / (지난 시간 + 남은 시간). 뒤로 가지 않고, 끝나기 전에는 99%까지만
+  if (p.eta != null) p.pct = Math.max(p.pct, Math.min(99, (elapsed / (elapsed + p.eta)) * 100));
+  setBar(p.pct);
+  setEta(p.eta == null ? "남은 시간을 계산하고 있어요" : formatEta(p.eta));
+  setTabTitle(`(${Math.floor(p.pct)}%)`);
+}
+
+function formatEta(sec) {
+  if (sec < 1) return "거의 다 됐어요";
+  const s = Math.ceil(sec);
+  if (s < 60) return `약 ${s}초 남았어요`;
+  return `약 ${Math.floor(s / 60)}분 ${s % 60}초 남았어요`;
+}
+
+function setBar(pct) {
+  $("#bar-fill").style.width = `${pct}%`;
+  $(".bar").setAttribute("aria-valuenow", Math.round(pct));
+}
+
+function setEta(text) {
+  $("#progress-eta").textContent = text;
+}
+
+// 단계 표시. 여러 페이지면 진행 중인 단계 아래에 지금 읽는 페이지를 적는다 (예: 2/3페이지)
+function renderStepper(job) {
+  const n = (job.music_pages || []).length;
+  const at = STAGES.indexOf(job.stage);  // queued면 -1
+  for (const li of $("#stepper").children) {
+    const idx = STAGES.indexOf(li.dataset.stage);
+    const done = job.stage === "done" || at > idx;
+    const active = !done && at === idx;
+    li.classList.toggle("done", done);
+    li.classList.toggle("active", active);
+    li.querySelector(".step-sub").textContent =
+      active && n > 1 && (idx === 1 || idx === 2) ? `${(job.page_index || 0) + 1}/${n}페이지` : "";
+  }
+}
+
+// 지금 읽고 있는 원본 페이지를 보여준다 (이미지는 처리 시작 직후에 만들어진다)
+function renderScan(job, stage) {
+  const p = state.progress;
+  const pages = job.music_pages || [];
+  if (stage === "queued" || !pages.length) return;
+  const page = pages[Math.min(job.page_index || 0, pages.length - 1)];
+  const src = `/api/jobs/${state.jobId}/pages/${page}`;
+  if (p.scanSrc !== src) {
+    p.scanSrc = src;
+    const img = $("#scan-img");
+    img.onload = () => ($("#scan").hidden = false);
+    img.onerror = () => (p.scanSrc = "");  // 아직 준비 안 됐으면 다음 확인 때 다시
+    img.src = src;
+  }
+  $("#scan-caption").textContent = stage === "labels"
+    ? "계이름을 달고 있어요"
+    : pages.length > 1 ? `${page}페이지를 읽고 있어요` : "악보를 읽고 있어요";
+}
+
+// 다른 탭에 가 있어도 진행 상황이 보이게 탭 제목을 바꾼다
+function setTabTitle(prefix) {
+  document.title = prefix ? `${prefix} ${BASE_TITLE}` : BASE_TITLE;
+}
+
+// "✅ 완료"는 사용자가 탭으로 돌아와서 본 뒤 잠시 후 원래 제목으로 되돌린다
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && document.title.startsWith("✅")) {
+    setTimeout(() => document.title.startsWith("✅") && setTabTitle(null), 3000);
+  }
+});
+
 function showProgressError(msg) {
+  stopProgress();
+  setTabTitle("⚠️");
   $(".progress-card").hidden = true;
   $("#progress-error").hidden = false;
   $("#progress-error-msg").textContent = msg || "알 수 없는 오류가 났어요.";
@@ -499,6 +678,8 @@ function showStep(name) {
 
 function restart() {
   clearTimeout(state.pollTimer);
+  stopProgress();
+  setTabTitle(null);
   Object.assign(state, { jobId: null, layout: null, layoutCache: new Map(), page: 1, pages: 1 });
   $("#result-notice").hidden = true;
   $("#labels").replaceChildren();
