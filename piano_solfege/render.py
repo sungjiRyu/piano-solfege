@@ -3,7 +3,7 @@ from functools import lru_cache
 
 import pymupdf
 
-from .styles import FONT_DIR, FONTS, FALLBACK_FONT
+from .styles import FALLBACK_FONT, FONT_DIR, FONTS, hand_visible
 
 BASELINE = 0.85  # 글자 칸 위쪽에서 기준선까지 (글자 크기 대비)
 
@@ -32,10 +32,11 @@ def render_pdf(pdf_path, layout, style):
     color = style.rgb()
 
     for page, page_layout in zip(doc, layout["pages"]):
-        if not page_layout["labels"]:
+        labels = [l for l in page_layout["labels"] if hand_visible(style.hands, l.get("hand", "right"))]
+        if not labels:
             continue
         writer = pymupdf.TextWriter(page.rect)
-        for label in page_layout["labels"]:
+        for label in labels:
             fs = label["font_size"]
             for i, line in enumerate(label["lines"]):
                 runs = split_by_font(line, font, fallback)

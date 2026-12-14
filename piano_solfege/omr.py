@@ -103,6 +103,7 @@ class Sheet:
     keys: dict               # staff id -> [(x, fifths)]
     heads: list
     obstacles: list          # 계이름이 피해야 할 것들 [(x0, y0, x1, y1)]
+    hands: dict = None       # staff id -> "right" / "left" (피아노: 위 오선 = 오른손, 아래 오선 = 왼손)
 
 
 def _bounds(el):
@@ -115,10 +116,15 @@ def _read_sheet(xml_bytes):
     interline = float(root.find("scale/interline").get("main"))
 
     systems = []
+    hands = {}
     for system in root.iter("system"):
         staves = [s.get("id") for s in system.findall("part/staff")]
         measures = [(float(s.get("left")), float(s.get("right"))) for s in system.findall("stack")]
         systems.append({"staves": staves, "measures": measures})
+        # 악기(part)마다 첫 오선 = 오른손, 나머지 = 왼손. 오선이 하나뿐인 악기는 오른손으로 본다
+        for part in system.findall("part"):
+            for i, s in enumerate(part.findall("staff")):
+                hands[s.get("id")] = "right" if i == 0 else "left"
 
     clefs, keys = defaultdict(list), defaultdict(list)
     for c in root.iter("clef"):
@@ -158,7 +164,7 @@ def _read_sheet(xml_bytes):
                 obstacles.append((b["x"], b["y"], b["x"] + b["w"], b["y"] + b["h"]))
 
     return Sheet(float(pic.get("width")), float(pic.get("height")), interline,
-                 systems, clefs, keys, list(heads.values()), obstacles)
+                 systems, clefs, keys, list(heads.values()), obstacles, hands)
 
 
 def read_omr(omr_path, page_count):

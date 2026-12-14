@@ -26,7 +26,8 @@ BASE_FONT_RATIO = 0.95  # 크기 1.0일 때 글자 크기 = 오선 한 칸 높�
 class Label:
     id: str               # 페이지 + 화음 id: 다시 계산해도 바뀌지 않는다
     staff: int            # 페이지 안에서 몇 번째 오선인지 (0부터)
-    lines: list           # 위에서 아래 순서의 계이름. 예: ["솔", "미", "도"]
+    hand: str             # "right" (위 오선) / "left" (아래 오선). 사용자가 한 손만 고를 때 쓴다
+    lines: list          # 위에서 아래 순서의 계이름. 예: ["솔", "미", "도"]
     x: float              # 가로 중심 (pt)
     y: float              # 첫 줄 글자 칸의 위쪽 (pt)
     font_size: float      # pt. 한 줄 높이도 이 값
@@ -178,6 +179,7 @@ def layout_page(sheet, page_index, page_width, page_height, size=1.0):
         labels.append(Label(
             id=f"p{page_index + 1}-{chord_id}",
             staff=staff_order.get(lowest.staff, 0),
+            hand=(sheet.hands or {}).get(lowest.staff, "right"),
             lines=lines,
             x=round(cx * sx, 2),
             y=round(top * sy, 2),
