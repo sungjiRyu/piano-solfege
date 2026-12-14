@@ -10,8 +10,21 @@ from pathlib import Path
 
 AUDIVERIS = os.environ.get("AUDIVERIS_PATH", "/Applications/Audiveris.app/Contents/MacOS/Audiveris")
 
-# Audiveris는 페이지마다 아래 20단계를 거치며 단계마다 로그를 한 줄 남긴다 → 진행률 계산에 사용
-STEPS_PER_PAGE = 20
+# Audiveris는 페이지를 하나씩, 페이지마다 아래 20단계를 거치며 단계를 시작할 때 로그를 한 줄 남긴다.
+# 단계마다 걸리는 시간이 크게 달라서 (BEAMS, HEADS가 절반 이상) 실제 시간 비중으로 진행률을 센다.
+# 비중: 미뉴에트, test1, real1(5페이지) 로그에서 잰 평균 (합 1.0)
+STEP_WEIGHTS = {
+    "LOAD": 0.016, "BINARY": 0.026, "SCALE": 0.002, "GRID": 0.039, "HEADERS": 0.046,
+    "STEM_SEEDS": 0.005, "BEAMS": 0.347, "LEDGERS": 0.011, "HEADS": 0.265, "STEMS": 0.025,
+    "REDUCTION": 0.006, "CUE_BEAMS": 0.001, "TEXTS": 0.011, "MEASURES": 0.001, "CHORDS": 0.001,
+    "CURVES": 0.083, "SYMBOLS": 0.019, "LINKS": 0.002, "RHYTHMS": 0.003, "PAGE": 0.092,
+}
+STEPS_PER_PAGE = len(STEP_WEIGHTS)
+# 화면에 보여주는 단계: 이 단계부터 "음표 찾기" (그 전은 "오선 찾기")
+NOTES_FROM = "STEM_SEEDS"
+_ORDER = list(STEP_WEIGHTS)
+# 단계를 시작했을 때 그 페이지에서 끝난 비중 (그 단계 앞까지의 합)
+_DONE_BEFORE = {name: sum(STEP_WEIGHTS[n] for n in _ORDER[:i]) for i, name in enumerate(_ORDER)}
 
 ALTER_VALUE = {"SHARP": 1, "FLAT": -1, "NATURAL": 0, "DOUBLE_SHARP": 2, "DOUBLE_FLAT": -2}
 
@@ -32,7 +45,7 @@ def run_audiveris(pdf_path, out_dir, pages, on_progress=None, timeout=None):
     """악보를 인식해서 .omr 파일 경로를 돌려준다.
 
     pages: 인식할 페이지 번호 목록(1부터). 악보가 아닌 페이지는 빼고 넘긴다.
-    on_progress(0.0~1.0): 진행률 알림
+    on_progress(진행률 0.0~1.0, 단계 "staff"|"notes", 지금 읽는 페이지 순서 0부터): 진행 알림
     timeout: 초. 넘으면 Audiveris를 멈추고 OmrTimeout
     """
     out_dir = Path(out_dir)
@@ -41,8 +54,7 @@ def run_audiveris(pdf_path, out_dir, pages, on_progress=None, timeout=None):
     # -sheets: 이 페이지들만 인식한다
     cmd = [AUDIVERIS, "-batch", "-export", "-output", str(out_dir),
            "-sheets", *map(str, pages), "--", str(pdf_path)]
-    total = STEPS_PER_PAGE * len(pages)
-    done = 0
+    page_index = -1
     tail = []
     killed = threading.Event()
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -59,9 +71,15 @@ def run_audiveris(pdf_path, out_dir, pages, on_progress=None, timeout=None):
             for line in proc.stdout:
                 tail = (tail + [line.rstrip()])[-20:]
                 if "StepMonitoring" in line:
-                    done += 1
+                    step = line.split()[-1]
+                    if step not in STEP_WEIGHTS:
+                        continue
+                    if step == _ORDER[0]:
+                        page_index += 1
+                    i = max(page_index, 0)
+                    stage = "notes" if _ORDER.index(step) >= _ORDER.index(NOTES_FROM) else "staff"
                     if on_progress:
-                        on_progress(min(done / total, 0.99))
+                        on_progress(min((i + _DONE_BEFORE[step]) / len(pages), 0.99), stage, i)
             proc.wait()
         finally:
             if timer:

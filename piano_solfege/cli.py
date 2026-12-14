@@ -45,7 +45,7 @@ def main():
         tmp = tempfile.mkdtemp(prefix="piano-solfege-")
         print("악보 인식 중...")
         omr = run_audiveris(args.pdf, tmp, pages,
-                            lambda r: print(f"\r  {r:4.0%}", end="", flush=True))
+                            lambda r, stage, i: print(f"\r  {r:4.0%} {i + 1}/{len(pages)}페이지", end="", flush=True))
         print()
 
     sheets = read_omr(omr, len(page_sizes))
