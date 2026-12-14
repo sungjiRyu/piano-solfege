@@ -33,6 +33,41 @@ const sizeKey = (size) => Number(size).toFixed(1);
 // ---------------------------------------------------------------------------
 
 init();
+bindTheme();
+
+// ---------------------------------------------------------------------------
+// 밝은 / 어두운 모드
+// ---------------------------------------------------------------------------
+// 처음 모드는 index.html의 head 스크립트가 정했다. 여기서는 버튼과 기기 설정 변경만 다룬다.
+// 버튼으로 직접 고르면 그 선택을 저장하고, 고른 적이 없으면 기기 설정을 따라간다.
+function bindTheme() {
+  const btn = $("#theme-toggle");
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  const stored = () => {
+    try { return localStorage.getItem("theme"); } catch { return null; }
+  };
+  const apply = (theme, animate) => {
+    const root = document.documentElement;
+    if (animate) {
+      root.classList.add("theme-fade");
+      setTimeout(() => root.classList.remove("theme-fade"), 300);
+    }
+    root.dataset.theme = theme;
+    const label = theme === "dark" ? "밝은 모드로 바꾸기" : "어두운 모드로 바꾸기";
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+  };
+  apply(document.documentElement.dataset.theme === "dark" ? "dark" : "light", false);
+
+  btn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", next); } catch { /* 저장이 막힌 브라우저면 이번에만 바꾼다 */ }
+    apply(next, true);
+  });
+  media.addEventListener("change", (e) => {
+    if (stored() !== "dark" && stored() !== "light") apply(e.matches ? "dark" : "light", true);
+  });
+}
 
 async function init() {
   state.styles = await (await fetch("/api/styles")).json();
