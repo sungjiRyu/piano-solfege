@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.DS_Store
+
+# 저작권이 있을 수 있는 실제 악보 (로컬 테스트 전용)
+samples/private/
+
+# 인식 결과물
+samples/out/
+
+# 업로드된 악보와 작업 파일
+data/
+logs/

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>계이름 악보</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./">계이름 악보</a>
+    <p class="tagline">피아노 악보 PDF에 도·레·미를 달아드려요</p>
+  </header>
+
+  <main>
+    <!-- ① 업로드 -->
+    <section id="step-upload" class="step">
+      <label id="dropzone" class="dropzone" tabindex="0">
+        <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+        <span class="drop-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        </span>
+        <span class="drop-title">악보 PDF를 여기에 끌어다 놓으세요</span>
+        <span class="drop-sub">또는 클릭해서 파일 고르기 · 20MB, 10페이지까지</span>
+      </label>
+      <p id="upload-error" class="error" role="alert" hidden></p>
+
+      <details id="style-slot-upload" class="style-details">
+        <summary>계이름 스타일 미리 고르기 <span class="muted">(변환 후에도 바꿀 수 있어요)</span></summary>
+      </details>
+
+      <ul class="notes">
+        <li>컴퓨터로 만든 깔끔한 악보 PDF에서 가장 잘 돼요.</li>
+        <li>휴대폰으로 찍은 사진이나 손글씨 악보는 아직 지원하지 않아요.</li>
+      </ul>
+    </section>
+
+    <!-- ② 변환 중 -->
+    <section id="step-progress" class="step" hidden>
+      <div class="card progress-card">
+        <p class="file-name" id="progress-file"></p>
+        <p class="progress-title" id="progress-title">악보를 읽고 있어요</p>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="progress-title">
+          <div class="bar-fill" id="bar-fill"></div>
+        </div>
+        <p class="muted" id="progress-detail"></p>
+      </div>
+      <div id="progress-error" class="card error-card" hidden>
+        <p class="error" id="progress-error-msg" role="alert"></p>
+        <button type="button" class="btn" data-action="restart">다른 악보 올리기</button>
+      </div>
+    </section>
+
+    <!-- ③ 결과 -->
+    <section id="step-result" class="step" hidden>
+      <div class="result-layout">
+        <aside class="panel">
+          <h2 class="panel-title">계이름 스타일</h2>
+          <div id="style-slot-result"></div>
+          <div class="actions">
+            <a id="download" class="btn btn-primary" href="#" download>PDF 다운로드</a>
+            <button type="button" class="btn" data-action="restart">다른 악보 올리기</button>
+          </div>
+          <p class="muted small" id="result-summary"></p>
+        </aside>
+
+        <div class="viewer">
+          <div class="pager">
+            <button type="button" class="btn btn-icon" id="prev" aria-label="이전 페이지">‹</button>
+            <span id="page-indicator">1 / 1</span>
+            <button type="button" class="btn btn-icon" id="next" aria-label="다음 페이지">›</button>
+            <span class="pager-gap"></span>
+            <button type="button" class="btn btn-icon" id="zoom-out" aria-label="축소">−</button>
+            <span id="zoom-indicator">100%</span>
+            <button type="button" class="btn btn-icon" id="zoom-in" aria-label="확대">+</button>
+          </div>
+          <p class="page-notice" id="page-notice" hidden>이 페이지에서는 악보를 찾지 못해서 계이름을 달지 않았어요.</p>
+          <div class="sheet-scroll">
+            <div class="sheet" id="sheet">
+              <img id="page-img" alt="악보 미리보기">
+              <div class="labels" id="labels"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 스타일 선택 패널: 업로드 화면과 결과 화면이 같은 패널을 옮겨가며 쓴다 -->
+  <template id="style-panel-template">
+    <div class="style-panel" id="style-panel">
+      <fieldset>
+        <legend>글꼴</legend>
+        <div class="chips" id="font-options"></div>
+      </fieldset>
+      <fieldset>
+        <legend>색상</legend>
+        <div id="color-options"></div>
+        <label class="custom-color">
+          <input type="color" id="color-custom"> 직접 고르기
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>크기 <output id="size-value">1.0</output></legend>
+        <input type="range" id="size" step="0.1">
+      </fieldset>
+    </div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
