@@ -3,6 +3,7 @@
 실행: .venv/bin/uvicorn server.app:app --port 8000   (프로젝트 폴더에서)
 로그: 실행한 터미널 창 + logs/server.log
 """
+import json
 import logging
 import re
 import shutil
@@ -40,6 +41,35 @@ MAX_CONCURRENT = 2             # 동시에 악보 인식하는 개수 (서버 �
 PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200% 확대에서도 흐리지 않게)
 # 악보 인식 시간 제한: 기본 60초 + 페이지당 30초 (보통은 페이지당 6~10초)
 OMR_TIMEOUT_BASE, OMR_TIMEOUT_PER_PAGE = 60, 30
+
+# ---------------------------------------------------------------------------
+# 예상 시간: 인식 시간은 오선 수에 거의 비례한다 (미뉴에트 오선 12개 7.7초, 엘리제 37개 22.1초)
+# 실제로 걸린 시간으로 "오선 하나당 초"를 조금씩 고쳐서 서버 컴퓨터에 맞춘다 (data/timing.json)
+# ---------------------------------------------------------------------------
+ETA_BASE = 1.0          # Audiveris 시작 등 고정 시간 (초)
+ETA_PER_STAFF = 0.57    # 오선 하나당 초 (처음 값)
+ETA_LEARN = 0.3         # 새 측정값을 얼마나 반영할지
+ETA_AFTER = 0.3         # 인식 뒤 계이름 달기 (초)
+TIMING_FILE = ROOT / "data" / "timing.json"
+_timing_lock = threading.Lock()
+
+
+def per_staff_seconds():
+    try:
+        return float(json.loads(TIMING_FILE.read_text())["per_staff"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ETA_PER_STAFF
+
+
+def learn_timing(staves, seconds):
+    if staves <= 0:
+        return
+    measured = max(0.05, (seconds - ETA_BASE) / staves)
+    with _timing_lock:
+        new = per_staff_seconds() * (1 - ETA_LEARN) + measured * ETA_LEARN
+        TIMING_FILE.parent.mkdir(parents=True, exist_ok=True)
+        TIMING_FILE.write_text(json.dumps({"per_staff": round(new, 4)}))
+    return new
 
 ALREADY_LABELED = ("이미 계이름이 달린 악보 같아요. 다른 프로그램에서 저장하면서 계이름 정보가 사라져서 지울 수 없어요. "
                    "계이름이 없는 원본 악보를 올려주세요.")
@@ -94,7 +124,13 @@ class Job:
     pages: int
     page_sizes: list
     status: str = "queued"      # queued → processing → done / error
-    progress: float = 0.0
+    progress: float = 0.0       # 악보 인식 진행률 (0~1, 단계별 실제 시간 비중으로 센다)
+    stage: str = "queued"       # 화면 단계: queued → check(악보 확인) → staff(오선) → notes(음표) → labels(계이름) → done
+    music_pages: list = field(default_factory=list)  # 인식할 악보 페이지 번호
+    page_index: int = 0         # 지금 읽는 악보 페이지 순서 (0부터)
+    staves: int = 0             # 인식할 페이지의 오선 수 합 (예상 시간 계산)
+    estimate: float = 0.0       # 인식에 걸릴 것으로 예상한 시간 (초)
+    omr_started: float = 0.0    # 인식을 시작한 시각
     error: str | None = None
     created: float = field(default_factory=time.time)
     sheets: list | None = None  # 인식 결과 (배치를 다른 크기로 다시 계산할 때 사용)
@@ -123,6 +159,7 @@ jobs_lock = threading.Lock()
 
 def process(job: Job):
     job.status = "processing"
+    job.stage = "check"
     started = time.time()
     log.info("[%s] 처리 시작 (대기 %.1f초)", job.short, started - job.created)
     try:
@@ -140,14 +177,22 @@ def process(job: Job):
                  job.short, time.time() - t, pages or "없음", job.pages, staves)
         if not pages:
             raise OmrError(NOT_MUSIC)
+        job.music_pages = pages
+        job.staves = sum(staves[p - 1] for p in pages)
+        job.estimate = ETA_BASE + per_staff_seconds() * job.staves
 
-        def on_progress(r):
-            job.progress = r
+        def on_progress(r, stage, i):
+            job.progress, job.stage, job.page_index = r, stage, i
 
         timeout = OMR_TIMEOUT_BASE + OMR_TIMEOUT_PER_PAGE * len(pages)
-        t = time.time()
+        job.stage = "staff"
+        job.omr_started = t = time.time()
         omr = run_audiveris(pdf, job.dir / "omr", pages, on_progress, timeout)
-        log.info("[%s] 악보 인식 %.1f초 (%d페이지, 제한 %d초)", job.short, time.time() - t, len(pages), timeout)
+        took = time.time() - t
+        job.stage, job.progress = "labels", 1.0
+        new = learn_timing(job.staves, took)
+        log.info("[%s] 악보 인식 %.1f초 (%d페이지, 오선 %d개, 예상 %.1f초, 제한 %d초) → 오선당 %.2f초로 조정",
+                 job.short, took, len(pages), job.staves, job.estimate, timeout, new or 0)
 
         sheets = read_omr(omr, job.pages)
         if not any(s and s.heads for s in sheets):
@@ -162,6 +207,7 @@ def process(job: Job):
                  job.short, time.time() - started, sum(len(s.heads) for s in sheets if s),
                  len(labels), sum(l["collision"] for l in labels), job.skipped or "없음")
         job.progress = 1.0
+        job.stage = "done"
         job.status = "done"
     except OmrTimeout as e:
         log.warning("[%s] 시간 초과: %s", job.short, e)
@@ -269,8 +315,32 @@ def job_status(job_id: str):
                    if j.status in ("queued", "processing") and j.created < job.created)
         ahead = max(0, busy - MAX_CONCURRENT + 1)
     return {"id": job.id, "status": job.status, "progress": round(job.progress, 3),
+            "stage": job.stage, "page_index": job.page_index, "music_pages": job.music_pages,
+            "eta": remaining_seconds(job),
             "ahead": ahead, "pages": job.pages, "filename": job.filename, "error": job.error,
             "skipped": job.skipped, "reuploaded": job.reuploaded, "prev_style": job.prev_style}
+
+
+def remaining_seconds(job: Job):
+    """남은 시간 예상 (초). 예상할 수 없으면 None
+
+    처음에는 오선 수로 정한 예상을 믿고, 진행될수록 실제 속도(지난 시간 / 진행률)를 더 믿는다.
+    """
+    if job.stage in ("check",) and not job.estimate:
+        return None
+    if job.stage == "check":
+        return round(job.estimate + ETA_AFTER, 1)
+    if job.stage in ("staff", "notes"):
+        elapsed = time.time() - job.omr_started
+        p = job.progress
+        total = job.estimate
+        if p > 0.05:
+            trust = min(1.0, p * 1.5)
+            total = job.estimate * (1 - trust) + (elapsed / p) * trust
+        return round(max(0.0, total - elapsed) + ETA_AFTER, 1)
+    if job.stage == "labels":
+        return ETA_AFTER
+    return None
 
 
 @app.get("/api/jobs/{job_id}/pages/{n}")

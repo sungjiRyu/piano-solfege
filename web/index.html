@@ -80,11 +80,40 @@
     <section id="step-progress" class="step" hidden>
       <div class="card progress-card">
         <p class="file-name" id="progress-file"></p>
-        <p class="progress-title" id="progress-title">악보를 읽고 있어요</p>
+
+        <!-- 악보 상식 카드: 몇 초마다 부드럽게 바뀐다 -->
+        <div class="tip" aria-live="polite">
+          <div class="tip-card" id="tip-card">
+            <span class="tip-label">💡 알고 있나요?</span>
+            <p class="tip-text" id="tip-text"></p>
+          </div>
+        </div>
+
+        <!-- 단계 -->
+        <ol class="stepper" id="stepper">
+          <li data-stage="check"><span class="step-dot"></span><span class="step-name">악보 확인</span><span class="step-sub"></span></li>
+          <li data-stage="staff"><span class="step-dot"></span><span class="step-name">오선 찾기</span><span class="step-sub"></span></li>
+          <li data-stage="notes"><span class="step-dot"></span><span class="step-name">음표 찾기</span><span class="step-sub"></span></li>
+          <li data-stage="labels"><span class="step-dot"></span><span class="step-name">계이름 달기</span><span class="step-sub"></span></li>
+        </ol>
+
         <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="progress-title">
           <div class="bar-fill" id="bar-fill"></div>
         </div>
-        <p class="muted" id="progress-detail"></p>
+        <div class="progress-meta">
+          <span class="progress-title" id="progress-title">악보를 읽을 준비를 하고 있어요</span>
+          <span class="progress-eta" id="progress-eta"></span>
+        </div>
+        <p class="muted small" id="progress-detail"></p>
+
+        <!-- 지금 읽고 있는 원본 악보 + 훑는 빛줄기 -->
+        <figure class="scan" id="scan" hidden>
+          <div class="scan-frame">
+            <img id="scan-img" alt="지금 읽고 있는 악보 페이지">
+            <div class="scan-beam"></div>
+          </div>
+          <figcaption id="scan-caption"></figcaption>
+        </figure>
       </div>
       <div id="progress-error" class="card error-card" hidden>
         <p class="error" id="progress-error-msg" role="alert"></p>
