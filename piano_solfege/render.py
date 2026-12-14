@@ -3,6 +3,7 @@ from functools import lru_cache
 
 import pymupdf
 
+from .layer import add_layer, write_marker
 from .styles import FALLBACK_FONT, FONT_DIR, FONTS, hand_visible
 
 BASELINE = 0.85  # 글자 칸 위쪽에서 기준선까지 (글자 크기 대비)
@@ -26,10 +27,15 @@ def split_by_font(text, font, fallback):
 
 
 def render_pdf(pdf_path, layout, style):
-    """원본 PDF에 계이름을 그려서 PDF 바이트로 돌려준다. 원본 파일은 바꾸지 않는다."""
+    """원본 PDF에 계이름을 그려서 PDF 바이트로 돌려준다. 원본 파일은 바꾸지 않는다.
+
+    계이름은 "계이름" 레이어에만 그린다 (layer.py). 다시 올라오면 이 레이어만 지울 수 있다.
+    """
     doc = pymupdf.open(pdf_path)
     font, fallback = load_font(style.font), load_font(FALLBACK_FONT)
     color = style.rgb()
+    layer = add_layer(doc)
+    write_marker(doc, style)
 
     for page, page_layout in zip(doc, layout["pages"]):
         labels = [l for l in page_layout["labels"] if hand_visible(style.hands, l.get("hand", "right"))]
@@ -49,7 +55,7 @@ def render_pdf(pdf_path, layout, style):
         # 원본 PDF가 좌표 변환(확대/축소 등)을 걸어두고 되돌리지 않는 경우가 있다 (예: MuseScore).
         # 원본 내용을 감싸서 그 설정이 우리가 쓰는 글자에 영향을 주지 않게 한다.
         page.wrap_contents()
-        writer.write_text(page, color=color)
+        writer.write_text(page, color=color, oc=layer)
 
     # 폰트 파일 전체 대신 실제로 쓴 글자만 넣는다 (예: 930KB → 109KB)
     doc.subset_fonts()

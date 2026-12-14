@@ -8,6 +8,7 @@ import re
 import shutil
 import threading
 import time
+import unicodedata
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -20,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from piano_solfege.layer import looks_labeled, strip_labels
 from piano_solfege.layout import layout_document
 from piano_solfege.omr import OmrError, OmrTimeout, read_omr, run_audiveris
 from piano_solfege.precheck import music_pages
@@ -39,6 +41,8 @@ PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200
 # 악보 인식 시간 제한: 기본 60초 + 페이지당 30초 (보통은 페이지당 6~10초)
 OMR_TIMEOUT_BASE, OMR_TIMEOUT_PER_PAGE = 60, 30
 
+ALREADY_LABELED = ("이미 계이름이 달린 악보 같아요. 다른 프로그램에서 저장하면서 계이름 정보가 사라져서 지울 수 없어요. "
+                   "계이름이 없는 원본 악보를 올려주세요.")
 NOT_MUSIC = "이 파일에서 피아노 악보를 찾지 못했어요. 악보 PDF가 맞는지 확인해주세요."
 TOO_SLOW = ("악보를 읽는 데 시간이 너무 오래 걸려서 멈췄어요. "
             "악보가 아닌 페이지가 섞여 있거나 악보가 아주 복잡하면 그럴 수 있어요.")
@@ -96,6 +100,8 @@ class Job:
     sheets: list | None = None  # 인식 결과 (배치를 다른 크기로 다시 계산할 때 사용)
     layouts: dict = field(default_factory=dict)  # 크기 -> 배치 데이터
     skipped: list = field(default_factory=list)  # 계이름을 달지 못한 페이지 번호 (악보가 아니거나 인식 실패)
+    reuploaded: bool = False    # 우리가 계이름을 달았던 PDF를 다시 올렸는지 (기존 계이름은 지우고 시작)
+    prev_style: dict | None = None  # 그 PDF를 만들 때 고른 스타일
 
     @property
     def dir(self):
@@ -225,13 +231,30 @@ async def create_job(file: UploadFile):
     if len(page_sizes) > MAX_PAGES:
         raise HTTPException(400, f"{MAX_PAGES}페이지 이하의 악보만 올릴 수 있어요. (지금 {len(page_sizes)}페이지)")
 
+    # 이미 계이름을 단 PDF면 계이름 레이어를 지워서 원본 악보로 되돌린다 (두 겹으로 찍히지 않게)
+    try:
+        data, layer_info = strip_labels(data)
+    except Exception:
+        log.exception("계이름 레이어 지우기 실패 → 받은 파일 그대로 진행")
+        layer_info = {"found": False, "removed": 0, "style": None}
+    # 레이어는 없는데 계이름이 그려져 있으면 (미리보기 등에서 다시 저장했거나 예전에 만든 파일) 지울 수 없어서 안내한다
+    if not layer_info["found"]:
+        n = looks_labeled(data)
+        if n:
+            log.info("계이름 악보로 보여서 거절 (레이어 없음, 계이름 %d곳): %s", n, file.filename)
+            raise HTTPException(422, ALREADY_LABELED)
+
     job = Job(id=uuid.uuid4().hex, filename=file.filename or "악보.pdf",
-              pages=len(page_sizes), page_sizes=page_sizes)
+              pages=len(page_sizes), page_sizes=page_sizes,
+              reuploaded=layer_info["found"], prev_style=layer_info["style"])
     job.dir.mkdir(parents=True)
     (job.dir / "original.pdf").write_bytes(data)
     with jobs_lock:
         jobs[job.id] = job
     log.info("[%s] 업로드: %d페이지, %.1fMB", job.short, job.pages, len(data) / 1024 / 1024)
+    if job.reuploaded:
+        log.info("[%s] 계이름 악보 재업로드 → 기존 계이름 %d묶음 지움 (이전 스타일 %s)",
+                 job.short, layer_info["removed"], job.prev_style)
     executor.submit(process, job)
     return {"id": job.id}
 
@@ -247,7 +270,7 @@ def job_status(job_id: str):
         ahead = max(0, busy - MAX_CONCURRENT + 1)
     return {"id": job.id, "status": job.status, "progress": round(job.progress, 3),
             "ahead": ahead, "pages": job.pages, "filename": job.filename, "error": job.error,
-            "skipped": job.skipped}
+            "skipped": job.skipped, "reuploaded": job.reuploaded, "prev_style": job.prev_style}
 
 
 @app.get("/api/jobs/{job_id}/pages/{n}")
@@ -278,7 +301,10 @@ def download(job_id: str, font: str = Style.font, color: str = Style.color,
     pdf = render_pdf(job.dir / "original.pdf", get_layout(job, size), style)
     log.info("[%s] 다운로드: %s / %s / 크기 %.1f / %s (%dKB)", job.short, style.font, style.color, size,
              HANDS[style.hands], len(pdf) // 1024)
-    stem = Path(job.filename).stem
+    # 맥에서 올린 한글 파일 이름은 자모가 풀린 형태(NFD)일 수 있어서 합친 형태(NFC)로 맞춘다
+    stem = unicodedata.normalize("NFC", Path(job.filename).stem)
+    if stem.endswith("_계이름"):  # 다시 올린 파일이면 '_계이름_계이름'이 되지 않게
+        stem = stem[: -len("_계이름")]
     name = f"{stem}_계이름.pdf"
     return Response(pdf, media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}"})
