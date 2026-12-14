@@ -1,0 +1,7 @@
+# 실행에 필요한 패키지 (이 버전으로 테스트함). 설치: .venv/bin/pip install -r requirements.txt
+# 악보 인식 프로그램 Audiveris(Java)는 pip로 설치되지 않는다. 별도로 설치한다 (README 참고)
+fastapi==0.168.0
+uvicorn==0.56.0
+python-multipart==0.0.34   # 업로드(multipart/form-data) 받기
+PyMuPDF==1.28.2            # PDF 읽기/그리기. AGPL-3.0 (LICENSE, THIRD_PARTY_NOTICES.md 참고)
+numpy==2.5.5               # 악보 검사
