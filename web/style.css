@@ -397,3 +397,35 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   .top, main { padding-left: 16px; padding-right: 16px; }
   .example { padding: 14px; }
 }
+
+/* ---------- 무료 악보 ---------- */
+.free-scores { margin-top: 72px; }
+.section-head h2 { margin: 0 0 4px; font-size: 24px; letter-spacing: -0.02em; }
+.section-head p { margin: 0 0 20px; }
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.score-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
+  transition: transform 0.15s;
+}
+.score-card:hover { transform: translateY(-3px); }
+.score-thumb { height: 140px; overflow: hidden; background: #fff; border-bottom: 1px solid var(--line); }
+.score-thumb img { display: block; width: 100%; height: auto; }
+.score-body { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px 16px; flex: 1; }
+.score-title { margin: 4px 0 0; font-size: 16px; line-height: 1.35; }
+.score-meta { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+.score-body .btn { margin-top: auto; }
+.btn-small { padding: 7px 14px; font-size: 14px; font-weight: 600; color: var(--accent); border-color: #d9d3ff; }
+.score-source { position: absolute; right: 16px; bottom: 22px; font-size: 12px; color: var(--muted); }
+.level { padding: 1px 9px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+.level-입문 { background: var(--mint); color: #1d7a52; }
+.level-초급 { background: var(--yellow); color: #7a5a00; }
+.level-초중급 { background: var(--pink); color: #b23a5c; }

@@ -40,6 +40,7 @@ async function init() {
   bindUpload();
   bindResult();
   loadExample();
+  loadFreeScores();
 
   // 주소에 작업 번호(#id)가 있으면 이어서 보여준다 → 새로고침해도 작업을 잃지 않는다
   const id = location.hash.slice(1);
@@ -198,6 +199,37 @@ function updateDownloadLink() {
     size: state.style.size.toFixed(1),
   });
   $("#download").href = `/api/jobs/${state.jobId}/download?${q}`;
+}
+
+// ---------------------------------------------------------------------------
+// 무료 악보 목록 (scripts/make_free_scores.py가 만든 web/scores/scores.json)
+// ---------------------------------------------------------------------------
+
+async function loadFreeScores() {
+  let scores;
+  try {
+    scores = await (await fetch("scores/scores.json")).json();
+  } catch {
+    return $(".free-scores").remove();  // 목록이 없으면 칸을 숨긴다
+  }
+  const list = $("#score-list");
+  for (const s of scores) {
+    const card = document.createElement("article");
+    card.className = "score-card";
+    card.innerHTML = `
+      <div class="score-thumb"><img src="${s.thumb}" alt="" loading="lazy"></div>
+      <div class="score-body">
+        <span class="level level-${s.level}">${s.level}</span>
+        <h3 class="score-title"></h3>
+        <p class="score-meta"></p>
+        <a class="btn btn-small" href="${s.pdf}" download>PDF 받기</a>
+        <a class="score-source" href="${s.source}" target="_blank" rel="noopener">출처</a>
+      </div>`;
+    // 제목과 작곡가는 글자로만 넣는다 (HTML로 해석되지 않게)
+    card.querySelector(".score-title").textContent = s.title;
+    card.querySelector(".score-meta").textContent = `${s.composer} · ${s.pages}페이지`;
+    list.appendChild(card);
+  }
 }
 
 // ---------------------------------------------------------------------------
