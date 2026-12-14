@@ -228,6 +228,7 @@ main {
   box-shadow: var(--shadow);
 }
 .example-card img { display: block; width: 100%; height: auto; }
+.example-sheet { position: relative; container-type: inline-size; overflow: hidden; }
 .example-after { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
 .pill {
   position: absolute;
@@ -361,15 +362,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 6px 24px rgba(0, 0, 0, 0.06);
 }
 .sheet img { display: block; width: 100%; height: auto; }
-.labels { position: absolute; inset: 0; pointer-events: none; }
+.labels {
+  position: absolute; inset: 0; pointer-events: none;
+  /* 크기 막대를 끄는 동안: (지금 크기 / 배치를 계산한 크기)만큼 글자를 바로 키운다.
+     손을 떼면 그 크기의 정확한 배치를 받아와서 1로 돌아간다 */
+  --size-ratio: 1;
+}
 .label {
   position: absolute;
   transform: translateX(-50%);
+  /* --fs: 배치 데이터의 글자 크기 (페이지 폭 대비 cqw) */
+  font-size: calc(var(--fs) * var(--size-ratio));
   font-family: var(--label-font), "ps-나눔고딕", sans-serif;
   color: var(--label-color);
   line-height: 1;
   text-align: center;
   white-space: nowrap;
+  /* 크기와 자리가 바뀔 때 부드럽게 */
+  transition: font-size 0.12s ease-out, top 0.18s ease-out, left 0.18s ease-out, color 0.15s;
 }
 .label span { display: block; height: 1em; }
 

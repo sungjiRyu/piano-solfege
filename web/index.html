@@ -22,7 +22,7 @@
       <div class="hero">
         <div class="hero-main">
           <span class="badge">🎹 피아노 초보자를 위한 악보 도우미</span>
-          <h1 class="hero-title">음표 밑에 <em>도레미</em>를<br>달아드려요</h1>
+          <h1 class="hero-title">음표 밑에 <em>계이름</em>을<br>달아드려요</h1>
           <p class="hero-sub">악보 PDF를 올리면 음표마다 한글 계이름을 적어드려요.<br>
             원본 악보는 그대로 두고 계이름만 더해요.</p>
 
@@ -49,16 +49,20 @@
         <figure class="example" aria-label="변환 예시">
           <div class="example-card">
             <span class="pill">원본 악보</span>
-            <img src="img/example-before.png" alt="계이름이 없는 원본 악보" width="696" height="295">
+            <img src="img/example-before.png" alt="계이름이 없는 원본 악보" width="696" height="318">
           </div>
           <div class="example-arrow" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m6 13 6 6 6-6"/></svg>
           </div>
           <div class="example-card example-after">
             <span class="pill pill-accent">계이름이 달린 악보</span>
-            <img src="img/example-after.png" alt="음표마다 아래에 한글 계이름이 적힌 악보" width="696" height="295">
+            <!-- 결과 화면과 같은 방식: 원본 이미지 + 계이름 글자 층. 스타일을 바꾸면 바로 반영된다 -->
+            <div class="example-sheet" id="example-sheet" role="img" aria-label="음표마다 아래에 한글 계이름이 적힌 악보">
+              <img src="img/example-before.png" alt="" width="696" height="318">
+              <div class="labels" id="example-labels"></div>
+            </div>
           </div>
-          <figcaption>예시: 바흐 「미뉴에트 G장조」 첫 두 마디 · 화음은 위아래로 쌓아서 적어요</figcaption>
+          <figcaption>예시: 바흐 「미뉴에트 G장조」 첫 두 마디 · 스타일을 고르면 여기에 바로 보여요</figcaption>
         </figure>
       </div>
     </section>
