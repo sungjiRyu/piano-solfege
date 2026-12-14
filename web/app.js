@@ -19,6 +19,7 @@ const state = {
   layout: null,         // 지금 화면에 그린 배치 데이터
   layoutCache: new Map(),  // 크기("1.2") -> 배치 데이터. 한 번 받은 크기는 다시 요청하지 않는다
   example: null,        // 첫 화면 예시 악보의 크기별 배치 데이터
+  styleTouched: false,  // 사용자가 스타일을 직접 바꿨는지 (다시 올린 악보의 이전 스타일을 덮어쓸지 정할 때)
   pollTimer: null,
 };
 
@@ -139,6 +140,9 @@ function buildStylePanel() {
     state.style.color = e.target.value;  // #rrggbb
     applyStyle();
   });
+
+  // 무엇이든 직접 고르면 기억해둔다 (라디오, 색 고르기, 막대 모두 input 이벤트가 난다)
+  panel.addEventListener("input", () => (state.styleTouched = true));
 
   // 크기
   const size = panel.querySelector("#size");
@@ -336,7 +340,7 @@ async function poll() {
     setProgress(pct, "악보를 읽고 있어요", `${pct}% · ${job.pages}페이지 (페이지당 약 10초)`);
   } else if (job.status === "done") {
     setProgress(100, "거의 다 됐어요", "");
-    return showResult();
+    return showResult(job);
   } else if (job.status === "error") {
     return showProgressError(job.error);
   }
@@ -374,7 +378,8 @@ function bindResult() {
   document.querySelectorAll('[data-action="restart"]').forEach((b) => b.addEventListener("click", restart));
 }
 
-async function showResult() {
+async function showResult(job) {
+  showReuploadNotice(job);
   await reloadLayout();
   const n = state.layout.pages.reduce((s, p) => s + p.labels.length, 0);
   const skipped = state.layout.pages.map((p, i) => (p.labels.length ? 0 : i + 1)).filter(Boolean);
@@ -384,6 +389,28 @@ async function showResult() {
   applyStyle();
   showStep("result");
   goToPage(1);
+}
+
+// 계이름을 달았던 PDF를 다시 올린 경우: 서버가 기존 계이름을 지웠다고 알리고,
+// 사용자가 스타일을 따로 고르지 않았으면 그 PDF를 만들 때 고른 스타일을 이어받는다.
+function showReuploadNotice(job) {
+  const el = $("#result-notice");
+  el.hidden = !job.reuploaded;
+  if (!job.reuploaded) return;
+  let msg = "이미 계이름이 달린 악보라서, 기존 계이름을 지우고 새로 달았어요.";
+  const prev = job.prev_style;
+  if (prev && !state.styleTouched) {
+    const fonts = state.styles.fonts.map((f) => f.name);
+    const colors = state.styles.colors.map((c) => c.name);
+    const hands = state.styles.hands.map((h) => h.value);
+    if (fonts.includes(prev.font)) state.style.font = prev.font;
+    if (colors.includes(prev.color) || /^#[0-9a-f]{6}$/i.test(prev.color || "")) state.style.color = prev.color;
+    if (hands.includes(prev.hands)) state.style.hands = prev.hands;
+    const size = Number(prev.size);
+    if (size >= state.styles.size.min && size <= state.styles.size.max) state.style.size = Math.round(size * 10) / 10;
+    msg += " 그때 고른 스타일도 불러왔어요.";
+  }
+  el.textContent = msg;
 }
 
 async function reloadLayout() {
@@ -473,6 +500,7 @@ function showStep(name) {
 function restart() {
   clearTimeout(state.pollTimer);
   Object.assign(state, { jobId: null, layout: null, layoutCache: new Map(), page: 1, pages: 1 });
+  $("#result-notice").hidden = true;
   $("#labels").replaceChildren();
   history.replaceState(null, "", location.pathname);
   $(".progress-card").hidden = false;

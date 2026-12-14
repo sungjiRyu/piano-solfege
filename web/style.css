@@ -457,3 +457,14 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 /* 고르지 않은 손의 계이름은 숨긴다 (자리는 그대로라서 다시 고르면 같은 곳에 나타난다) */
 html[data-hands="right"] .label[data-hand="left"],
 html[data-hands="left"] .label[data-hand="right"] { opacity: 0; }
+
+/* 다시 올린 악보 안내 (결과 화면 왼쪽 패널 맨 위) */
+.result-notice {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-dark);
+  font-size: 13px;
+  line-height: 1.5;
+}
