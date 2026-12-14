@@ -379,7 +379,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   text-align: center;
   white-space: nowrap;
   /* 크기와 자리가 바뀔 때 부드럽게 */
-  transition: font-size 0.12s ease-out, top 0.18s ease-out, left 0.18s ease-out, color 0.15s;
+  transition: font-size 0.12s ease-out, top 0.18s ease-out, left 0.18s ease-out, color 0.15s, opacity 0.15s;
 }
 .label span { display: block; height: 1em; }
 
@@ -429,3 +429,31 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .level-입문 { background: var(--mint); color: #1d7a52; }
 .level-초급 { background: var(--yellow); color: #7a5a00; }
 .level-초중급 { background: var(--pink); color: #b23a5c; }
+/* ---------- 계이름 달 손 (양손 / 오른손 / 왼손) ---------- */
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.segment { position: relative; cursor: pointer; }
+.segment input { position: absolute; opacity: 0; pointer-events: none; }
+.segment span {
+  display: block;
+  padding: 7px 0;
+  border-radius: 9px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.segment:hover span { color: var(--text); }
+.segment input:checked + span { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px rgba(60, 45, 140, 0.15); }
+.segment input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* 고르지 않은 손의 계이름은 숨긴다 (자리는 그대로라서 다시 고르면 같은 곳에 나타난다) */
+html[data-hands="right"] .label[data-hand="left"],
+html[data-hands="left"] .label[data-hand="right"] { opacity: 0; }

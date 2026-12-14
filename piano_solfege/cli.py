@@ -16,7 +16,7 @@ from .omr import read_omr, run_audiveris
 from .precheck import music_pages
 from .render import render_pdf
 from .solfege import assign_labels
-from .styles import COLORS, FONTS, Style
+from .styles import COLORS, FONTS, HANDS, Style
 
 
 def main():
@@ -28,8 +28,10 @@ def main():
     p.add_argument("--font", default=Style.font, choices=FONTS)
     p.add_argument("--color", default=Style.color, help=f"{', '.join(COLORS)} 또는 #rrggbb")
     p.add_argument("--size", type=float, default=Style.size, help="글자 크기 배율 (기본 1.0)")
+    p.add_argument("--hands", default=Style.hands, choices=HANDS,
+                   help="계이름을 달 손: both(양손), right(오른손), left(왼손)")
     args = p.parse_args()
-    style = Style(args.font, args.color, args.size).validate()
+    style = Style(args.font, args.color, args.size, args.hands).validate()
 
     with pymupdf.open(args.pdf) as doc:
         page_sizes = [(p.rect.width, p.rect.height) for p in doc]
@@ -61,7 +63,7 @@ def main():
     n_coll = sum(l["collision"] for p in layout["pages"] for l in p["labels"])
     n_heads = sum(len(s.heads) for s in sheets if s)
     print(f"저장 완료: {args.out} ({len(page_sizes)}페이지, 음표 {n_heads}개, 계이름 묶음 {n_labels}개, "
-          f"겹침 의심 {n_coll}개, {style.font} / {style.color} / x{style.size})")
+          f"겹침 의심 {n_coll}개, {style.font} / {style.color} / x{style.size} / {HANDS[style.hands]})")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""계이름 스타일: 폰트, 색상, 크기."""
+"""계이름 스타일: 폰트, 색상, 크기, 계이름을 달 손."""
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,14 +42,25 @@ COLORS = {
 
 SIZE_MIN, SIZE_MAX = 0.6, 2.0
 
+# 계이름을 달 손. 피아노 악보는 위 오선이 오른손, 아래 오선이 왼손이다.
+HANDS = {"both": "양손", "right": "오른손", "left": "왼손"}
+
+
+def hand_visible(hands, hand):
+    """hands(사용자 선택)일 때 hand("right"/"left") 오선의 계이름을 보여줄지"""
+    return hands == "both" or hands == hand
+
 
 @dataclass
 class Style:
     font: str = "나눔고딕"
     color: str = "진회색"   # COLORS의 이름 또는 #rrggbb
     size: float = 1.0      # 글자 크기 배율 (1.0 = 오선 한 칸 높이)
+    hands: str = "both"    # 계이름을 달 손: both(양손) / right(오른손, 위 오선) / left(왼손, 아래 오선)
 
     def validate(self):
+        if self.hands not in HANDS:
+            raise ValueError(f"알 수 없는 손 선택: {self.hands}")
         if self.font not in FONTS:
             raise ValueError(f"알 수 없는 폰트: {self.font}")
         hex_ = COLORS.get(self.color, self.color)

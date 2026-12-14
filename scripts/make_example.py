@@ -49,7 +49,7 @@ def main():
         size = round(SIZE_MIN + i * 0.1, 1)
         labels = layout_document(sheets, page_sizes, size)["pages"][0]["labels"]
         sizes[f"{size:.1f}"] = [
-            {"id": l["id"], "lines": l["lines"], "x": round(l["x"] - CLIP.x0, 2),
+            {"id": l["id"], "hand": l["hand"], "lines": l["lines"], "x": round(l["x"] - CLIP.x0, 2),
              "y": round(l["y"] - CLIP.y0, 2), "font_size": round(l["font_size"], 2)}
             for l in labels
             if CLIP.x0 <= l["x"] <= CLIP.x1 and CLIP.y0 <= l["y"] <= CLIP.y1
