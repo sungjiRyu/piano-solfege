@@ -11,7 +11,7 @@ const POLL_MS = 1000;
 
 const state = {
   styles: null,                       // /api/styles 응답
-  style: { font: "", color: "", size: 1.0 },
+  style: { font: "", color: "", size: 1.0, hands: "both" },
   jobId: null,
   filename: "",
   pages: 1,
@@ -84,6 +84,19 @@ function buildStylePanel() {
   const panel = $("#style-panel-template").content.firstElementChild.cloneNode(true);
   document.body.appendChild(panel);
 
+  // 계이름 달 손: 양손 / 오른손 / 왼손. 화면에서는 CSS로 숨기기만 한다 (서버 요청 없음)
+  const handBox = panel.querySelector("#hand-options");
+  for (const h of state.styles.hands) {
+    const label = document.createElement("label");
+    label.className = "segment";
+    label.innerHTML = `<input type="radio" name="hands" value="${h.value}"><span>${h.name}</span>`;
+    handBox.appendChild(label);
+  }
+  handBox.addEventListener("change", (e) => {
+    state.style.hands = e.target.value;
+    applyStyle();
+  });
+
   // 글꼴
   const fontBox = panel.querySelector("#font-options");
   for (const f of state.styles.fonts) {
@@ -154,10 +167,11 @@ function placeStylePanel(where) {
 
 // 현재 스타일을 화면에 반영한다 (선택 표시 + 미리보기 CSS + 다운로드 링크)
 function applyStyle() {
-  const { font, color, size } = state.style;
+  const { font, color, size, hands } = state.style;
   const hexByName = Object.fromEntries(state.styles.colors.map((c) => [c.name, c.hex]));
   const hex = hexByName[color] || color;
 
+  document.querySelectorAll('input[name="hands"]').forEach((i) => (i.checked = i.value === hands));
   document.querySelectorAll('input[name="font"]').forEach((i) => (i.checked = i.value === font));
   document.querySelectorAll('input[name="color"]').forEach((i) => (i.checked = i.value === color));
   $("#color-custom").value = hex;
@@ -166,6 +180,7 @@ function applyStyle() {
 
   document.documentElement.style.setProperty("--label-font", `"ps-${font}"`);
   document.documentElement.style.setProperty("--label-color", hex);
+  document.documentElement.dataset.hands = hands;  // style.css가 고르지 않은 손의 계이름을 숨긴다
   updateDownloadLink();
   renderExample();
 }
@@ -196,6 +211,7 @@ function updateDownloadLink() {
     font: state.style.font,
     color: state.style.color,
     size: state.style.size.toFixed(1),
+    hands: state.style.hands,
   });
   $("#download").href = `/api/jobs/${state.jobId}/download?${q}`;
 }
@@ -395,6 +411,7 @@ function renderLabels(box, page) {
       div = document.createElement("div");
       div.className = "label";
       div.dataset.id = l.id;
+      div.dataset.hand = l.hand || "right";
     }
     div.style.left = `${(l.x / page.width) * 100}%`;
     div.style.top = `${(l.y / page.height) * 100}%`;

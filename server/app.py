@@ -25,7 +25,7 @@ from piano_solfege.omr import OmrError, OmrTimeout, read_omr, run_audiveris
 from piano_solfege.precheck import music_pages
 from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
-from piano_solfege.styles import COLORS, FONTS, SIZE_MAX, SIZE_MIN, Style
+from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "jobs"
@@ -198,7 +198,8 @@ def styles():
     return {
         "fonts": [{"name": n, "file": f"/fonts/{f}"} for n, f in FONTS.items()],
         "colors": [{"name": n, "hex": h} for n, h in COLORS.items()],
-        "default": {"font": Style.font, "color": Style.color, "size": Style.size},
+        "hands": [{"value": v, "name": n} for v, n in HANDS.items()],
+        "default": {"font": Style.font, "color": Style.color, "size": Style.size, "hands": Style.hands},
         "size": {"min": SIZE_MIN, "max": SIZE_MAX},
     }
 
@@ -267,15 +268,16 @@ def layout(job_id: str, size: float = Query(Style.size, ge=SIZE_MIN, le=SIZE_MAX
 
 @app.get("/api/jobs/{job_id}/download")
 def download(job_id: str, font: str = Style.font, color: str = Style.color,
-             size: float = Query(Style.size, ge=SIZE_MIN, le=SIZE_MAX)):
+             size: float = Query(Style.size, ge=SIZE_MIN, le=SIZE_MAX), hands: str = Style.hands):
     job = find_job(job_id)
     require_done(job)
     try:
-        style = Style(font, color, size).validate()
+        style = Style(font, color, size, hands).validate()
     except ValueError as e:
         raise HTTPException(400, str(e))
     pdf = render_pdf(job.dir / "original.pdf", get_layout(job, size), style)
-    log.info("[%s] 다운로드: %s / %s / 크기 %.1f (%dKB)", job.short, style.font, style.color, size, len(pdf) // 1024)
+    log.info("[%s] 다운로드: %s / %s / 크기 %.1f / %s (%dKB)", job.short, style.font, style.color, size,
+             HANDS[style.hands], len(pdf) // 1024)
     stem = Path(job.filename).stem
     name = f"{stem}_계이름.pdf"
     return Response(pdf, media_type="application/pdf", headers={
