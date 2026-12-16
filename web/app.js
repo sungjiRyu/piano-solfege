@@ -12,8 +12,10 @@ const POLL_MS = 1000;
 const state = {
   styles: null,                       // /api/styles 응답
   style: { font: "", color: "", size: 1.0, hands: "both" },
-  jobId: null,
+  jobId: null,          // 변환하는 동안만 쓴다 (진행 상황 확인용). 결과를 받으면 서버는 이 작업을 잊는다
+  file: null,           // 사용자가 올린 원본 PDF. 서버에는 저장되지 않으므로 다운로드할 때 다시 보낸다
   filename: "",
+  pageImages: [],       // 페이지 이미지 (data URL). 변환이 끝날 때 한 번 받는다
   pages: 1,
   page: 1,
   layout: null,         // 지금 화면에 그린 배치 데이터
@@ -81,23 +83,13 @@ async function init() {
   loadExample();
   loadFreeScores();
 
-  // 주소에 작업 번호(#id)가 있으면 이어서 보여준다 → 새로고침해도 작업을 잃지 않는다
-  const id = location.hash.slice(1);
-  if (/^[0-9a-f]{32}$/.test(id)) resume(id);
-}
-
-async function resume(id) {
-  const res = await fetch(`/api/jobs/${id}`);
-  if (!res.ok) {
-    history.replaceState(null, "", location.pathname);
-    return showUploadError("이전 작업이 만료됐어요. 악보를 다시 올려주세요.");
-  }
-  const job = await res.json();
-  state.jobId = id;
-  state.filename = job.filename;
-  showStep("progress");
-  $("#progress-file").textContent = job.filename;
-  poll();
+  // 서버에는 결과가 남지 않으므로, 변환 중이거나 결과를 보는 중에 나가면 작업이 사라진다고 알려준다
+  window.addEventListener("beforeunload", (e) => {
+    if (!state.file || $("#step-upload").hidden === false) return;
+    if (state.downloaded && !$("#step-result").hidden) return;  // 이미 받았으면 막지 않는다
+    e.preventDefault();
+    e.returnValue = "";
+  });
 }
 
 // 고를 수 있는 폰트를 웹폰트로 등록한다. 브라우저는 실제로 쓰일 때만 내려받는다.
@@ -190,7 +182,6 @@ function buildStylePanel() {
   size.addEventListener("input", () => {
     state.style.size = Number(size.value);
     panel.querySelector("#size-value").textContent = sizeKey(state.style.size);
-    updateDownloadLink();
     renderExample();
     // 1) 바로: 지금 그려진 배치의 글자만 비율대로 키운다 → 막대를 끄는 동안 부드럽게 따라온다
     if (state.layout) {
@@ -198,7 +189,7 @@ function buildStylePanel() {
     }
     // 2) 잠깐 멈추면: 그 크기의 정확한 배치(빔 피하기 등)를 받아와서 바꿔 끼운다
     clearTimeout(sizeTimer);
-    sizeTimer = setTimeout(reloadLayout, 120);
+    sizeTimer = setTimeout(reloadLayout, 60);
   });
 }
 
@@ -224,7 +215,6 @@ function applyStyle() {
   document.documentElement.style.setProperty("--label-font", `"ps-${font}"`);
   document.documentElement.style.setProperty("--label-color", hex);
   document.documentElement.dataset.hands = hands;  // style.css가 고르지 않은 손의 계이름을 숨긴다
-  updateDownloadLink();
   renderExample();
 }
 
@@ -248,15 +238,44 @@ function renderExample() {
   renderLabels($("#example-labels"), { width: ex.width, height: ex.height, labels });
 }
 
-function updateDownloadLink() {
-  if (!state.jobId) return;
-  const q = new URLSearchParams({
-    font: state.style.font,
-    color: state.style.color,
-    size: state.style.size.toFixed(1),
-    hands: state.style.hands,
-  });
-  $("#download").href = `/api/jobs/${state.jobId}/download?${q}`;
+// PDF 다운로드: 서버에는 아무것도 남아 있지 않으므로 원본 PDF와 지금 크기의 계이름 위치를 함께 보내
+// 그 자리에서 PDF를 만들어 받는다. 서버는 받은 파일을 저장하지 않는다.
+async function downloadPdf(e) {
+  e.preventDefault();
+  const btn = $("#download");
+  if (btn.dataset.busy || !state.file || !state.layout) return;
+  const { font, color, hands } = state.style;
+  const form = new FormData();
+  form.append("file", state.file, state.filename);
+  form.append("layout", new Blob([JSON.stringify(state.layout)], { type: "application/json" }), "layout.json");
+  form.append("font", font);
+  form.append("color", color);
+  form.append("hands", hands);
+  const label = btn.textContent;
+  btn.dataset.busy = "1";
+  btn.textContent = "PDF 만드는 중…";
+  try {
+    const res = await fetch("/api/render", { method: "POST", body: form });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error(body.detail || "PDF를 만들지 못했어요.");
+    }
+    const blob = await res.blob();
+    const name = state.filename.replace(/\.pdf$/i, "").normalize("NFC").replace(/_계이름$/, "") + "_계이름.pdf";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    state.downloaded = true;
+  } catch (err) {
+    alert(err.message || "PDF를 만들지 못했어요. 잠시 후 다시 시도해주세요.");
+  } finally {
+    delete btn.dataset.busy;
+    btn.textContent = label;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -339,8 +358,9 @@ async function upload(file) {
   if (!res.ok) return showUploadError(body.detail || "업로드에 실패했어요.");
 
   state.jobId = body.id;
+  state.file = file;
   state.filename = file.name;
-  history.replaceState(null, "", `#${body.id}`);
+  state.downloaded = false;
   showStep("progress");
   $("#progress-file").textContent = file.name;
   startProgress();
@@ -370,10 +390,9 @@ async function poll() {
   if (job.detail) return showProgressError(job.detail);
 
   state.pages = job.pages;
-  if (!state.progress) startProgress();  // 새로고침해서 이어 보는 경우
   if (job.status === "done") {
     finishProgress();
-    return showResult(job);
+    return showResult();
   }
   if (job.status === "error") return showProgressError(job.error);
   updateProgress(job);
@@ -589,12 +608,25 @@ function bindResult() {
     if (e.key === "ArrowLeft") goToPage(state.page - 1);
     if (e.key === "ArrowRight") goToPage(state.page + 1);
   });
+  $("#download").addEventListener("click", downloadPdf);
   document.querySelectorAll('[data-action="restart"]').forEach((b) => b.addEventListener("click", restart));
 }
 
-async function showResult(job) {
+async function showResult() {
+  // 결과를 한 번에 받는다 (페이지 이미지 + 크기별 계이름 위치). 받으면 서버는 이 작업을 잊는다.
+  let job;
+  try {
+    const res = await fetch(`/api/jobs/${state.jobId}/result`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || "결과를 받지 못했어요.");
+    job = await res.json();
+  } catch (err) {
+    return showProgressError(err.message || "결과를 받지 못했어요. 악보를 다시 올려주세요.");
+  }
+  state.jobId = null;
+  state.pageImages = job.pages.map((p) => p.image);
+  state.layoutCache = new Map(Object.entries(job.layouts));
   showReuploadNotice(job);
-  await reloadLayout();
+  reloadLayout();
   const n = state.layout.pages.reduce((s, p) => s + p.labels.length, 0);
   const skipped = state.layout.pages.map((p, i) => (p.labels.length ? 0 : i + 1)).filter(Boolean);
   $("#result-summary").textContent = `${state.filename} · ${state.pages}페이지 · 계이름 ${n}곳` +
@@ -627,18 +659,10 @@ function showReuploadNotice(job) {
   el.textContent = msg;
 }
 
-async function reloadLayout() {
-  if (!state.jobId) return;
-  const key = sizeKey(state.style.size);
-  let layout = state.layoutCache.get(key);
-  if (!layout) {
-    const res = await fetch(`/api/jobs/${state.jobId}/layout?size=${key}`);
-    if (!res.ok) return;
-    layout = await res.json();
-    state.layoutCache.set(key, layout);
-  }
-  // 기다리는 사이에 막대가 또 움직였으면 이 응답은 저장만 하고 그리지 않는다 (처음 받는 배치는 예외)
-  if (key !== sizeKey(state.style.size) && state.layout) return;
+// 결과에 들어 있는 크기별 배치 중 지금 크기의 것을 화면에 올린다 (서버에 다시 묻지 않는다)
+function reloadLayout() {
+  const layout = state.layoutCache.get(sizeKey(state.style.size));
+  if (!layout) return;
   state.layout = layout;
   if (!$("#step-result").hidden) renderPageLabels();
 }
@@ -649,7 +673,7 @@ function goToPage(n) {
   $("#page-indicator").textContent = `${n} / ${state.pages}`;
   $("#prev").disabled = n === 1;
   $("#next").disabled = n === state.pages;
-  $("#page-img").src = `/api/jobs/${state.jobId}/pages/${n}`;
+  $("#page-img").src = state.pageImages[n - 1];
   $("#page-notice").hidden = state.layout.pages[n - 1].labels.length > 0;
   renderPageLabels();
 }
@@ -715,10 +739,10 @@ function restart() {
   clearTimeout(state.pollTimer);
   stopProgress();
   setTabTitle(null);
-  Object.assign(state, { jobId: null, layout: null, layoutCache: new Map(), page: 1, pages: 1 });
+  Object.assign(state, { jobId: null, file: null, filename: "", pageImages: [], downloaded: false,
+    layout: null, layoutCache: new Map(), page: 1, pages: 1 });
   $("#result-notice").hidden = true;
   $("#labels").replaceChildren();
-  history.replaceState(null, "", location.pathname);
   $(".progress-card").hidden = false;
   $("#progress-error").hidden = true;
   $("#file").value = "";
