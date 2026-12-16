@@ -5,3 +5,4 @@ uvicorn==0.56.0
 python-multipart==0.0.34   # 업로드(multipart/form-data) 받기
 PyMuPDF==1.28.2            # PDF 읽기/그리기. AGPL-3.0 (LICENSE, THIRD_PARTY_NOTICES.md 참고)
 numpy==2.5.5               # 악보 검사
+certifi==2026.11.20       # HTTPS 인증서 묶음 (오류 신고를 디스코드로 보낼 때. 맥의 python.org판 파이썬용)
