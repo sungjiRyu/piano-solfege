@@ -36,6 +36,8 @@ SCORES = [
      "/ftp/ClementiM/O36/sonatina-1/sonatina-1-a4.pdf", 804),
     ("fur-elise", "엘리제를 위하여", "베토벤 · WoO 59", "초중급",
      "/ftp/BeethovenLv/WoO59/fur_Elise_WoO59/fur_Elise_WoO59-a4.pdf", 931),
+    ("schumann-fremden", "낯선 나라와 사람들", "슈만 · Op. 15 No. 1", "초중급",
+     "/ftp/SchumannR/O15/SchumannOp15No01/SchumannOp15No01-a4.pdf", 354),
 ]
 
 
