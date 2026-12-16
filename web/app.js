@@ -372,9 +372,10 @@ async function upload(file) {
 
 function showUploadError(msg) {
   const el = $("#upload-error");
-  if (msg) state.lastError = msg;
+  state.lastError = msg;  // 새 파일을 고르면 빈 문구로 불려서 이전 오류가 지워진다
   el.textContent = msg;
   el.hidden = !msg;
+  $("#upload-error-help").hidden = !msg;
   $("#file").value = "";
 }
 
@@ -760,7 +761,7 @@ function restart() {
 // ---------------------------------------------------------------------------
 
 function currentScreen() {
-  if (!$("#step-result").hidden) return "결과";
+  if (!$("#step-result").hidden) return `결과 ${state.page}/${state.pages}쪽`;
   if (!$("#step-progress").hidden) return "변환 중";
   return "업로드";
 }
@@ -772,7 +773,12 @@ function bindReport() {
   const errorEl = $("#report-error");
   const send = $("#report-send");
 
-  const open = () => {
+  const INTRO = {
+    "": "불편했던 점이나 잘못된 계이름을 알려주세요. 고치는 데 큰 도움이 돼요.",
+    label: "몇째 줄 몇째 마디인지 적어주시면 빨리 찾을 수 있어요. 보고 계신 쪽 번호는 함께 보내요.",
+  };
+  const open = (e) => {
+    $("#report-intro").textContent = INTRO[e.currentTarget.dataset.kind || ""];
     form.hidden = false;
     $("#report-done").hidden = true;
     errorEl.hidden = true;
