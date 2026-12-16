@@ -23,7 +23,7 @@ MUTOPIA = "https://www.mutopiaproject.org"
 SCORES = [
     # id, 제목, 작곡가, 난이도, 원본 PDF, Mutopia 곡 정보 번호
     ("minuet-g", "미뉴에트 G장조", "바흐 · BWV Anh. 114", "입문",
-     "/ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04-a4.pdf", None),
+     "/ftp/BachJS/BWVAnh114/anna-magdalena-04/anna-magdalena-04-a4.pdf", 75),
     ("minuet-a-minor", "미뉴에트 가단조", "바흐 · BWV Anh. 120", "입문",
      "/ftp/BachJS/BWVAnh120/BWV-120/BWV-120-a4.pdf", 1612),
     ("minuet-b-flat", "미뉴에트 내림나장조", "바흐 · BWV Anh. 118", "초급",
