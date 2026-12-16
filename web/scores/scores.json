@@ -75,5 +75,16 @@
   "thumb": "scores/fur-elise.png",
   "source": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931",
   "license": "Public Domain"
+ },
+ {
+  "id": "schumann-fremden",
+  "title": "낯선 나라와 사람들",
+  "composer": "슈만 · Op. 15 No. 1",
+  "level": "초중급",
+  "pages": 1,
+  "pdf": "scores/schumann-fremden.pdf",
+  "thumb": "scores/schumann-fremden.png",
+  "source": "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=354",
+  "license": "Public Domain"
  }
 ]

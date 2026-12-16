@@ -39,6 +39,7 @@ PyMuPDF(AGPL-3.0)를 직접 불러 쓰기 때문에, 이 프로젝트를 웹 서
 | 아라베스크 (Op. 100 No. 2) | J. F. F. Burgmüller (1806–1874) | Bas Wassink, 2013 | [id 203](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=203) |
 | 소나티네 Op. 36 No. 1 | M. Clementi (1752–1832) | Brian D. Rude, 2016 | [id 804](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=804) |
 | 엘리제를 위하여 (WoO 59) | L. van Beethoven (1770–1827) | Stelios Samelis, 2015 | [id 931](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=931) |
+| 낯선 나라와 사람들 (어린이 정경 Op. 15 No. 1) | R. Schumann (1810–1856) | Ying-Chun Liu, 2006 | [id 354](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=354) |
 
 - `web/img/example-before.png`와 첫 화면의 예시는 「미뉴에트 G장조」의 첫 두 마디다.
 - BWV Anh.(부록) 번호 곡은 작곡가에 대해 의문이 제기된 곡이다.
