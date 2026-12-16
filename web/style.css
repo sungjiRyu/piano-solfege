@@ -82,6 +82,8 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   line-height: 1.5;
+  word-break: keep-all;        /* 한글은 단어(어절) 단위로 줄을 바꾼다 */
+  overflow-wrap: break-word;   /* 아주 긴 단어(파일 이름 등)는 넘치지 않게 끊는다 */
   background: var(--bg);
 }
 
