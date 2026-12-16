@@ -188,22 +188,15 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 48px;
-  align-items: center;
+  /* 왼쪽(제목~안내)과 오른쪽 예시의 위아래 끝을 맞춘다. 남는 높이는 업로드 칸이 가져간다 */
+  align-items: stretch;
   padding-top: 12px;
 }
+.hero-main { display: flex; flex-direction: column; }
+.hero-main .dropzone { flex: 1; justify-content: center; }
 
-.badge {
-  display: inline-block;
-  padding: 6px 12px;
-  border-radius: 99px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
 .hero-title {
-  margin: 16px 0 12px;
+  margin: 0 0 12px;
   font-size: clamp(32px, 4.4vw, 48px);
   line-height: 1.2;
   font-weight: 800;
