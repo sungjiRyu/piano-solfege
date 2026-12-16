@@ -35,10 +35,8 @@
     <section id="step-upload" class="step step-upload">
       <div class="hero">
         <div class="hero-main">
-          <span class="badge">🎹 피아노 초보자를 위한 악보 도우미</span>
           <h1 class="hero-title">음표 밑에 <em>계이름</em>을<br>달아드려요</h1>
-          <p class="hero-sub">악보 PDF를 올리면 음표마다 한글 계이름을 적어드려요.<br>
-            원본 악보는 그대로 두고 계이름만 더해요.</p>
+          <p class="hero-sub">악보 PDF를 올리면 음표마다 한글 계이름이 붙어요.</p>
 
           <label id="dropzone" class="dropzone" tabindex="0">
             <input id="file" type="file" accept="application/pdf,.pdf" hidden>
@@ -51,13 +49,13 @@
           <p id="upload-error" class="error" role="alert" hidden></p>
 
           <details id="style-slot-upload" class="style-details">
-            <summary>🎨 계이름 스타일 미리 고르기 <span class="muted">(변환 후에도 바꿀 수 있어요)</span></summary>
+            <summary>🎨 계이름 스타일 고르기 <span class="muted">(변환 후에도 바꿀 수 있어요)</span></summary>
           </details>
 
           <ul class="notes">
-            <li><span class="note-ok" aria-hidden="true">✓</span> 컴퓨터로 만든 깔끔한 악보 PDF에서 가장 잘 돼요.</li>
-            <li><span class="note-no" aria-hidden="true">!</span> 휴대폰 사진이나 손글씨 악보는 아직 지원하지 않아요.</li>
-            <li><span class="note-ok" aria-hidden="true">🔒</span> 올린 악보는 변환이 끝나는 즉시 서버에서 삭제돼요. 서버에 저장되지 않아요.</li>
+            <li><span class="note-ok" aria-hidden="true">✓</span> PDF 파일만 올릴 수 있어요.</li>
+            <li><span class="note-no" aria-hidden="true">!</span> 휴대폰 사진이나 손글씨 악보는 아직 지원하지 않아요. 종이를 스캔한 악보는 인식이 덜 정확할 수 있어요.</li>
+            <li><span class="note-ok" aria-hidden="true">🔒</span> 올린 악보는 변환이 끝나는 즉시 서버에서 삭제돼요.</li>
           </ul>
         </div>
 
@@ -85,7 +83,7 @@
       <section class="free-scores" aria-labelledby="free-title">
         <div class="section-head">
           <h2 id="free-title">🎁 무료 악보 받기</h2>
-          <p class="muted">저작권이 끝난 피아노 곡이에요. 내려받아서 위에 올리면 계이름을 달 수 있어요.</p>
+          <p class="muted">저작권이 끝난 피아노 곡이에요. 내려받아서 계이름을 달아보세요.</p>
         </div>
         <div class="score-grid" id="score-list"></div>
       </section>

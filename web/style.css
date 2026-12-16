@@ -15,9 +15,6 @@
   --yellow: #ffe9a8;
   --pink: #ffd9e4;
   --mint: #d3f2e4;
-  --glow-pink: var(--pink);      /* 배경에 번지는 빛 (어두운 모드에서는 더 은은하게) */
-  --glow-yellow: var(--yellow);
-  --glow-mint: var(--mint);
   --on-yellow: #7a5a00;         /* 노랑, 분홍, 민트 바탕 위의 글자색 */
   --on-pink: #b23a5c;
   --on-mint: #1d7a52;
@@ -30,8 +27,7 @@
   --step-line: #c9c2ff;
   --example-bg: rgba(255, 255, 255, 0.55);
   --pill-bg: #f1eff5;
-  --tip-end: #fff4d1;
-  --tip-label: #8a6d00;
+  --tip-label: #6e5200;
   --warn-bg: #fff7e6;
   --warn-text: #8a5a00;
   --focus-shadow: rgba(60, 45, 140, 0.15);
@@ -58,9 +54,6 @@ html[data-theme="dark"] {
   --yellow: #4d3f12;
   --pink: #4f2339;
   --mint: #1b4033;
-  --glow-pink: #2e1628;
-  --glow-yellow: #2b2410;
-  --glow-mint: #11291f;
   --on-yellow: #f4d98a;
   --on-pink: #ffa3c0;
   --on-mint: #86e3b8;
@@ -72,7 +65,6 @@ html[data-theme="dark"] {
   --step-line: #4a4296;
   --example-bg: rgba(33, 29, 44, 0.6);
   --pill-bg: #343047;
-  --tip-end: #3c3216;
   --tip-label: #f0cf72;
   --warn-bg: #3a2f14;
   --warn-text: #f2cb7e;
@@ -90,13 +82,9 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
   line-height: 1.5;
-  /* 파스텔 빛 번짐 장식 */
-  background:
-    radial-gradient(circle at 8% 12%, var(--glow-pink) 0, transparent 28%),
-    radial-gradient(circle at 92% 8%, var(--glow-yellow) 0, transparent 26%),
-    radial-gradient(circle at 85% 90%, var(--glow-mint) 0, transparent 30%),
-    var(--bg);
-  background-attachment: fixed;
+  word-break: keep-all;        /* 한글은 단어(어절) 단위로 줄을 바꾼다 */
+  overflow-wrap: break-word;   /* 아주 긴 단어(파일 이름 등)는 넘치지 않게 끊는다 */
+  background: var(--bg);
 }
 
 [hidden] { display: none !important; }
@@ -202,22 +190,15 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 48px;
-  align-items: center;
+  /* 왼쪽(제목~안내)과 오른쪽 예시의 위아래 끝을 맞춘다. 남는 높이는 업로드 칸이 가져간다 */
+  align-items: stretch;
   padding-top: 12px;
 }
+.hero-main { display: flex; flex-direction: column; }
+.hero-main .dropzone { flex: 1; justify-content: center; }
 
-.badge {
-  display: inline-block;
-  padding: 6px 12px;
-  border-radius: 99px;
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
 .hero-title {
-  margin: 16px 0 12px;
+  margin: 0 0 12px;
   font-size: clamp(32px, 4.4vw, 48px);
   line-height: 1.2;
   font-weight: 800;
@@ -226,8 +207,12 @@ main {
 .hero-title em {
   font-style: normal;
   color: var(--accent-ink);
-  /* 형광펜으로 칠한 듯한 밑줄 */
-  background: linear-gradient(transparent 62%, var(--yellow) 62%, var(--yellow) 92%, transparent 92%);
+  /* 형광펜으로 칠한 듯한 밑줄 (그라데이션 없이 굵은 밑줄로) */
+  text-decoration: underline;
+  text-decoration-color: var(--yellow);
+  text-decoration-thickness: 0.3em;
+  text-underline-offset: -0.12em;
+  text-decoration-skip-ink: none;
   padding: 0 4px;
 }
 .hero-sub { margin: 0 0 24px; color: var(--muted); font-size: 16px; }
@@ -398,7 +383,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   width: 100%;
   padding: 14px 18px;
   border-radius: 16px;
-  background: linear-gradient(135deg, var(--yellow), var(--tip-end));
+  background: var(--yellow);
   box-shadow: 0 1px 0 rgba(0, 0, 0, 0.03);
   transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -447,7 +432,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .bar { height: 12px; background: var(--accent-soft); border-radius: 99px; overflow: hidden; }
 .bar-fill {
   height: 100%; width: 0; border-radius: 99px; transition: width 0.3s linear;
-  background: linear-gradient(90deg, #a79cff, var(--accent));
+  background: var(--accent);
 }
 .progress-meta {
   display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
@@ -468,7 +453,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .scan-frame img { display: block; width: 100%; height: auto; }
 .scan-beam {
   position: absolute; left: 0; right: 0; top: 0; height: 18%;
-  background: linear-gradient(180deg, rgba(107, 92, 255, 0), rgba(107, 92, 255, 0.22) 70%, rgba(107, 92, 255, 0.55));
+  background: rgba(107, 92, 255, 0.18);
   border-bottom: 2px solid rgba(107, 92, 255, 0.8);
   animation: scan 2.4s ease-in-out infinite;
 }
