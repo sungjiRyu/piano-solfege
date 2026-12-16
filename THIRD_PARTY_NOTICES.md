@@ -44,6 +44,7 @@ PyMuPDF(AGPL-3.0)를 직접 불러 쓰기 때문에, 이 프로젝트를 웹 서
 - BWV Anh.(부록) 번호 곡은 작곡가에 대해 의문이 제기된 곡이다.
 - 곡을 추가할 때는 Mutopia 곡 정보 페이지와 PDF 안의 문구에서 라이선스를 곡마다 확인한다 (Mutopia에는 CC-BY 등 다른 라이선스의 곡도 있다).
 - `samples/test1.ly`, `samples/test1.pdf`, `samples/preview.png`는 이 프로젝트에서 직접 만든 테스트 악보다.
+- `samples/public/clementi-op36-1-scan.pdf`는 스캔 악보 시험용이다. 클레멘티 「소나티네 Op.36 No.1」 1904년판(Schirmer's Library) 스캔의 5~7쪽으로, [Internet Archive](https://archive.org/details/clementiop36sixs811unse)에 Public Domain Mark 1.0으로 공개되어 있다. 전 주인이 남긴 연필·펜 표시가 그대로 있다.
 
 ## 3. 악보 인식 · Audiveris (AGPL-3.0)
 

@@ -7,6 +7,8 @@
 
 방법: 오선 = "같은 간격으로 놓인 가로줄 5개"
 1. 페이지를 흑백 이미지로 만들고 세로로 COLUMNS개 조각으로 나눈다.
+   잉크 기준(DARK)은 종이 밝기에 맞춘다. 누렇게 바랜 스캔은 종이 자체가 DARK보다 어두워서
+   (실제 1904년판 스캔: 종이 밝기 약 170) 페이지 전체가 잉크로 보이고 오선을 하나도 못 찾았다.
    조각이 좁으면 스캔이 기울어도 선이 몇 행 안에 들어온다.
 2. 위아래 DILATE 픽셀까지 같은 줄로 본다 (기울어진 선이 행마다 끊겨 보이는 것 보정).
 3. 조각마다, 조각 폭의 LINE_FILL 이상이 검은 행을 가로선으로 보고, 붙은 행은 하나로 합친다.
@@ -24,7 +26,8 @@ import numpy as np
 import pymupdf
 
 DPI = 150
-DARK = 200                 # 이보다 어두우면 검은 픽셀 (0~255). 흐린 스캔의 회색 선도 포함
+DARK = 200                 # 흰 종이에서 이보다 어두우면 검은 픽셀 (0~255). 흐린 스캔의 회색 선도 포함
+PAPER_PERCENTILE = 90      # 페이지에서 이만큼 밝은 쪽 픽셀의 밝기를 종이 밝기로 본다
 DILATE = 1                 # 위아래 이 픽셀까지 같은 줄로 본다
 COLUMNS = 24               # 페이지를 세로로 나누는 조각 수
 LINE_FILL = 0.55           # 조각 폭 대비 이 비율 이상 검으면 가로선
@@ -83,7 +86,9 @@ def count_staves(page):
     MIN_COLUMNS개 조각 미만에서만 보이면 0."""
     pix = page.get_pixmap(dpi=DPI, colorspace=pymupdf.csGRAY, alpha=False)
     img = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.stride)[:, :pix.width]
-    dark = img < DARK
+    # 종이가 흰색(255)이면 기준은 DARK 그대로, 누런 종이면 그만큼 낮춘다 (종이보다 255 - DARK 더 어두워야 잉크)
+    paper = np.percentile(img, PAPER_PERCENTILE)
+    dark = img < min(DARK, paper - (255 - DARK))
 
     # 위아래 DILATE 픽셀까지 같은 줄로 본다
     d = dark.copy()
