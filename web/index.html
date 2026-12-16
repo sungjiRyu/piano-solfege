@@ -130,7 +130,10 @@
       </div>
       <div id="progress-error" class="card error-card" hidden>
         <p class="error" id="progress-error-msg" role="alert"></p>
-        <button type="button" class="btn" data-action="restart">다른 악보 올리기</button>
+        <div class="error-actions">
+          <button type="button" class="btn" data-action="restart">다른 악보 올리기</button>
+          <button type="button" class="btn" data-action="report">문제 알리기</button>
+        </div>
       </div>
     </section>
 
@@ -177,8 +180,42 @@
     예시·무료 악보: <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a> (퍼블릭 도메인)
     <br>
     <a href="https://github.com/sungjiRyu/piano-solfege" target="_blank" rel="noopener">소스 코드</a> (AGPL-3.0) ·
-    <a href="https://github.com/sungjiRyu/piano-solfege/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">오픈소스 라이선스 안내</a>
+    <a href="https://github.com/sungjiRyu/piano-solfege/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">오픈소스 라이선스 안내</a> ·
+    <button type="button" class="link-button" data-action="report">오류 신고·문의</button>
   </footer>
+
+  <!-- 오류 신고 창: 보낸 글은 서버에 저장하지 않고 운영자의 디스코드 채널로 바로 넘긴다 -->
+  <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">
+    <form id="report-form" method="dialog" novalidate>
+      <h2 id="report-title">오류 신고·문의</h2>
+      <p class="muted small">불편했던 점이나 잘못된 계이름을 알려주세요. 고치는 데 큰 도움이 돼요.</p>
+      <label class="field">
+        <span>어떤 일이 있었나요? <em class="req">(필수)</em></span>
+        <textarea id="report-message" name="message" rows="5" maxlength="1000" required
+                  placeholder="예: 2쪽 셋째 줄 계이름이 한 칸씩 밀려 있어요."></textarea>
+        <span class="count muted small"><output id="report-count">0</output> / 1000</span>
+      </label>
+      <label class="field">
+        <span>답장 받을 연락처 <em class="opt">(선택)</em></span>
+        <input id="report-contact" name="contact" type="text" maxlength="100" autocomplete="email"
+               placeholder="이메일이나 디스코드 아이디">
+      </label>
+      <!-- 로봇만 채우는 칸. 사람에게는 보이지 않는다 -->
+      <label class="trap" aria-hidden="true">웹사이트 <input id="report-website" name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="muted small" id="report-context"></p>
+      <p class="muted small">악보 파일은 보내지 않아요. 보낸 내용은 운영자의 디스코드 채널로 전달돼요.</p>
+      <p class="error" id="report-error" role="alert" hidden></p>
+      <div class="report-actions">
+        <button type="button" class="btn" data-action="report-close">닫기</button>
+        <button type="submit" class="btn btn-primary" id="report-send">보내기</button>
+      </div>
+    </form>
+    <div id="report-done" class="report-done" hidden>
+      <h2>보냈어요. 고마워요!</h2>
+      <p class="muted small">확인하고 고쳐볼게요.</p>
+      <button type="button" class="btn btn-primary" data-action="report-close">닫기</button>
+    </div>
+  </dialog>
 
   <!-- 스타일 선택 패널: 업로드 화면과 결과 화면이 같은 패널을 옮겨가며 쓴다 -->
   <template id="style-panel-template">

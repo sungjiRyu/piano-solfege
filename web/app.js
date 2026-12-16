@@ -24,6 +24,7 @@ const state = {
   styleTouched: false,  // 사용자가 스타일을 직접 바꿨는지 (다시 올린 악보의 이전 스타일을 덮어쓸지 정할 때)
   pollTimer: null,
   progress: null,       // 변환 중 화면 상태 (예상 시간, 진행 막대, 상식 카드)
+  lastError: "",        // 마지막으로 화면에 띄운 오류 문구 (오류 신고에 함께 보낸다)
 };
 
 const BASE_TITLE = document.title;
@@ -36,6 +37,7 @@ const sizeKey = (size) => Number(size).toFixed(1);
 
 init();
 bindTheme();
+bindReport();
 
 // ---------------------------------------------------------------------------
 // 밝은 / 어두운 모드
@@ -271,7 +273,8 @@ async function downloadPdf(e) {
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     state.downloaded = true;
   } catch (err) {
-    alert(err.message || "PDF를 만들지 못했어요. 잠시 후 다시 시도해주세요.");
+    state.lastError = err.message || "PDF를 만들지 못했어요. 잠시 후 다시 시도해주세요.";
+    alert(state.lastError);
   } finally {
     delete btn.dataset.busy;
     btn.textContent = label;
@@ -369,6 +372,7 @@ async function upload(file) {
 
 function showUploadError(msg) {
   const el = $("#upload-error");
+  if (msg) state.lastError = msg;
   el.textContent = msg;
   el.hidden = !msg;
   $("#file").value = "";
@@ -591,6 +595,7 @@ function showProgressError(msg) {
   $(".progress-card").hidden = true;
   $("#progress-error").hidden = false;
   $("#progress-error-msg").textContent = msg || "알 수 없는 오류가 났어요.";
+  state.lastError = $("#progress-error-msg").textContent;
 }
 
 // ---------------------------------------------------------------------------
@@ -748,4 +753,83 @@ function restart() {
   $("#file").value = "";
   placeStylePanel("upload");
   showStep("upload");
+}
+
+// ---------------------------------------------------------------------------
+// 오류 신고 → 서버 → 운영자의 디스코드 채널 (서버는 저장하지 않는다)
+// ---------------------------------------------------------------------------
+
+function currentScreen() {
+  if (!$("#step-result").hidden) return "결과";
+  if (!$("#step-progress").hidden) return "변환 중";
+  return "업로드";
+}
+
+function bindReport() {
+  const dialog = $("#report-dialog");
+  const form = $("#report-form");
+  const message = $("#report-message");
+  const errorEl = $("#report-error");
+  const send = $("#report-send");
+
+  const open = () => {
+    form.hidden = false;
+    $("#report-done").hidden = true;
+    errorEl.hidden = true;
+    const ctx = [`화면: ${currentScreen()}`];
+    if (state.lastError) ctx.push(`오류 문구: “${state.lastError}”`);
+    $("#report-context").textContent = `함께 보내는 정보 · ${ctx.join(" · ")} · 브라우저 종류`;
+    dialog.showModal();
+    message.focus();
+  };
+  const close = () => dialog.close();
+
+  document.querySelectorAll('[data-action="report"]').forEach((b) => b.addEventListener("click", open));
+  dialog.querySelectorAll('[data-action="report-close"]').forEach((b) => b.addEventListener("click", close));
+  // 창 바깥(어두운 배경)을 누르면 닫는다. 쓰던 글은 다시 열면 그대로 있다
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
+  message.addEventListener("input", () => { $("#report-count").textContent = message.value.length; });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = message.value.trim();
+    if (!text) {
+      errorEl.textContent = "어떤 일이 있었는지 적어주세요.";
+      errorEl.hidden = false;
+      message.focus();
+      return;
+    }
+    errorEl.hidden = true;
+    send.disabled = true;
+    send.textContent = "보내는 중…";
+    try {
+      const res = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          contact: $("#report-contact").value.trim(),
+          error: state.lastError.slice(0, 300),
+          screen: currentScreen(),
+          browser: navigator.userAgent.slice(0, 300),
+          website: $("#report-website").value,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(typeof body.detail === "string" ? body.detail : "신고를 보내지 못했어요. 잠시 후 다시 시도해주세요.");
+      }
+      form.reset();
+      $("#report-count").textContent = "0";
+      form.hidden = true;
+      $("#report-done").hidden = false;
+      $("#report-done .btn").focus();
+    } catch (err) {
+      errorEl.textContent = err.message === "Failed to fetch" ? "서버에 연결할 수 없어요. 잠시 후 다시 시도해주세요." : err.message;
+      errorEl.hidden = false;
+    } finally {
+      send.disabled = false;
+      send.textContent = "보내기";
+    }
+  });
 }
