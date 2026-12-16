@@ -38,6 +38,7 @@ from piano_solfege.precheck import music_pages
 from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
 from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
+from server.report import router as report_router
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "jobs"
@@ -530,6 +531,8 @@ async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.fo
     return Response(pdf, media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}", **NO_STORE})
 
+
+app.include_router(report_router)  # 오류 신고 → 디스코드 (server/report.py)
 
 # 폰트(미리보기 웹폰트)와 화면 파일. API 경로보다 뒤에 등록해야 API가 가려지지 않는다.
 app.mount("/fonts", StaticFiles(directory=FONT_DIR), name="fonts")
