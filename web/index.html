@@ -190,13 +190,78 @@
 
   <footer class="foot">
     악보 인식: <a href="https://github.com/Audiveris/audiveris" target="_blank" rel="noopener">Audiveris</a> ·
-    글꼴: 나눔고딕, 도현, 주아, 고운돋움, 나눔명조, 나눔펜 (SIL Open Font License) ·
-    예시 악보: <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a> (퍼블릭 도메인)
+    글꼴: 나눔고딕, 도현, 주아, 고운돋움, 나눔명조, 나눔펜 (SIL Open Font License)
     <br>
     <a href="https://github.com/sungjiRyu/piano-solfege" target="_blank" rel="noopener">소스 코드</a> (AGPL-3.0) ·
     <a href="https://github.com/sungjiRyu/piano-solfege/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">오픈소스 라이선스 안내</a> ·
+    <button type="button" class="link-button" data-action="privacy"><b>개인정보 처리방침</b></button> ·
     <button type="button" class="link-button" data-action="report">오류 신고·문의</button>
   </footer>
+
+  <!-- 개인정보 처리방침 창. 모으는 정보나 보관 기간이 바뀌면 시행일과 함께 고친다 -->
+  <dialog id="privacy-dialog" class="report-dialog privacy-dialog" aria-labelledby="privacy-title">
+    <div class="privacy-head">
+      <h2 id="privacy-title">개인정보 처리방침</h2>
+      <button type="button" class="btn" data-action="privacy-close">닫기</button>
+    </div>
+    <div class="privacy-body" tabindex="0">
+    <p class="muted">시행일: 2027년 1월 1일</p>
+    <p>계이름 악보는 회원가입 없이 쓰는 서비스예요. 꼭 필요한 정보만 다루고, 올린 악보는 저장하지 않아요.</p>
+
+    <h3>1. 어떤 정보를, 왜, 얼마나 보관하나요?</h3>
+    <div class="scroll">
+    <table>
+    <tr><th>정보</th><th>쓰는 이유</th><th>보관 기간</th></tr>
+    <tr><td>접속 기록 (IP 주소, 브라우저 종류, 접속 시각, 요청 주소, 이전 페이지 주소)</td><td>공격이나 장애가 생겼을 때 원인 확인</td><td>30일 뒤 자동 삭제</td></tr>
+    <tr><td>IP 주소 (횟수 제한용)</td><td>하루 변환 횟수 등 과도한 이용 막기</td><td>서버 메모리에만 잠시 두고 저장하지 않음</td></tr>
+    <tr><td>문의 내용 (적은 글, 선택해서 적은 연락처, 브라우저 종류, 보던 화면, 오류 문구)</td><td>오류 수정과 답장</td><td>처리가 끝나면 삭제 (최대 1년)</td></tr>
+    </table>
+    </div>
+    <p>접속 기록은 서비스를 이용하면 자동으로 만들어져요. 문의와 연락처는 직접 보낼 때만 받고, 연락처는 적지 않아도 돼요.</p>
+
+    <h3>2. 올린 악보는 어떻게 되나요?</h3>
+    <ul>
+    <li>계이름을 다는 동안에만 서버에 임시로 두고, 변환이 끝나면 바로 삭제해요.</li>
+    <li>변환 결과는 화면으로 보낸 뒤 서버에서 지워요. 받아 가지 않은 결과도 몇 분 안에 지워요.</li>
+    <li>PDF를 내려받을 때는 악보를 한 번 더 받아서 만들고, 저장하지 않아요.</li>
+    <li>악보 내용과 파일 이름을 통계나 다른 목적으로 쓰지 않아요.</li>
+    </ul>
+
+    <h3>3. 이용 통계와 쿠키</h3>
+    <p>방문 수, 변환 수, 유입 경로, 기기 종류 같은 통계는 <b>누구인지 알 수 없는 날짜별 숫자</b>로만 기록해요. 쿠키와 외부 분석 도구는 쓰지 않아요. 밝은·어두운 화면 설정만 사용자의 브라우저에 저장하고, 서버로 보내지 않아요.</p>
+
+    <h3>4. 정보를 맡기는 곳 (해외 처리 포함)</h3>
+    <p>정보를 팔거나 광고에 쓰지 않아요. 서비스를 운영하기 위해 아래 회사의 시스템을 이용하고, 정보가 해외에서 처리돼요.</p>
+    <div class="scroll">
+    <table class="wide">
+    <tr><th>회사</th><th>맡기는 일</th><th>정보</th><th>나라와 시점</th></tr>
+    <tr><td><a href="https://policies.google.com/privacy?hl=ko" target="_blank" rel="noopener">Google LLC</a> (Google Cloud)</td><td>서버 운영, 접속 기록 보관</td><td>접속 기록, 변환 중인 악보</td><td>일본, 미국 등 Google 데이터 센터. 이용할 때마다 전송</td></tr>
+    <tr><td><a href="https://discord.com/privacy" target="_blank" rel="noopener">Discord Inc.</a></td><td>문의 접수</td><td>문의 내용</td><td>미국. 문의를 보낼 때 전송</td></tr>
+    </table>
+    </div>
+    <p>원하지 않으면 서비스 이용이나 문의 보내기를 하지 않으면 돼요. 다만 그러면 해당 기능을 쓸 수 없어요.</p>
+
+    <h3>5. 내 정보를 확인하거나 지우고 싶다면</h3>
+    <p>화면 위쪽의 <b>문의</b> 버튼으로 열람, 수정, 삭제, 처리 정지를 요청할 수 있어요. 답장을 받을 연락처를 함께 적어주세요. 로그인이 없는 서비스라서, 본인의 기록인지 확인할 수 없으면 처리하지 못할 수 있어요.</p>
+
+    <h3>6. 안전하게 지키기 위해 하는 일</h3>
+    <ul>
+    <li>모든 통신을 암호화(HTTPS)해요.</li>
+    <li>접속 기록과 문의는 운영자만 볼 수 있어요.</li>
+    <li>보관 기간이 지난 정보는 되살릴 수 없게 삭제해요.</li>
+    </ul>
+
+    <h3>7. 담당자와 도움받을 수 있는 곳</h3>
+    <p>개인정보 보호 담당: 계이름 악보 운영자 (화면 위쪽의 문의 버튼)</p>
+    <ul>
+    <li>개인정보침해 신고센터: 국번 없이 118, <a href="https://privacy.kisa.or.kr" target="_blank" rel="noopener">privacy.kisa.or.kr</a></li>
+    <li>개인정보 분쟁조정위원회: 1833-6972, <a href="https://www.kopico.go.kr" target="_blank" rel="noopener">www.kopico.go.kr</a></li>
+    </ul>
+
+    <h3>8. 내용이 바뀌면</h3>
+    <p>처리방침이 바뀌면 이 창에 시행일과 함께 알려요.</p>
+    </div>
+  </dialog>
 
   <!-- 오류 신고 창: 보낸 글은 서버에 저장하지 않고 운영자의 디스코드 채널로 바로 넘긴다 -->
   <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">
@@ -217,7 +282,7 @@
       <!-- 로봇만 채우는 칸. 사람에게는 보이지 않는다 -->
       <label class="trap" aria-hidden="true">웹사이트 <input id="report-website" name="website" tabindex="-1" autocomplete="off"></label>
       <p class="muted small" id="report-context"></p>
-      <p class="muted small">악보 파일은 보내지 않아요. 보낸 내용은 운영자의 디스코드 채널로 전달돼요.</p>
+      <p class="muted small">악보 파일은 보내지 않아요. 보낸 내용은 운영자의 디스코드 채널로 전달되고, 오류 수정과 답장에만 써요. <button type="button" class="link-button" data-action="privacy">개인정보 처리방침</button></p>
       <p class="error" id="report-error" role="alert" hidden></p>
       <div class="report-actions">
         <button type="button" class="btn" data-action="report-close">닫기</button>

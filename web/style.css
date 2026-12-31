@@ -685,5 +685,26 @@ html.theme-fade .style-details, html.theme-fade .chip, html.theme-fade .segmente
 .report-done p { margin: 0 0 20px; }
 .error-help { margin: 6px 0 0; }
 .report-hint { margin: -2px 0 12px; text-align: center; font-size: 14px; color: var(--muted); }
+.report-dialog a { color: inherit; }
 .report-hint .link-button { color: var(--accent-ink); font-weight: 600; }
 .error-help .link-button { color: var(--accent-ink); font-weight: 600; }
+
+/* ---------- 개인정보 처리방침 창 ---------- */
+.privacy-dialog { width: min(680px, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+.privacy-dialog[open] { display: flex; flex-direction: column; }
+.privacy-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 24px; border-bottom: 1px solid var(--line);
+}
+.privacy-head h2 { margin: 0; font-size: 18px; }
+.privacy-head .btn { min-height: 44px; }
+.privacy-body { padding: 8px 24px 24px; overflow-y: auto; overscroll-behavior: contain; font-size: 14px; line-height: 1.7; }
+.privacy-body:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.privacy-body h3 { margin: 28px 0 6px; font-size: 15px; }
+.privacy-body p, .privacy-body ul { margin: 8px 0; }
+.privacy-body ul { padding-left: 20px; }
+.privacy-body .scroll { overflow-x: auto; }
+.privacy-body table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.privacy-body th, .privacy-body td { padding: 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.privacy-body th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.privacy-body .wide { min-width: 480px; }
