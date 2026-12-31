@@ -52,6 +52,7 @@ FONT_DIR = ROOT / "fonts"
 MAX_BYTES = 20 * 1024 * 1024   # 업로드 최대 20MB
 MAX_PAGES = 10                 # 최대 10페이지
 MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT", 2))  # 동시에 악보 인식하는 개수 (서버 부담의 대부분)
+GA_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip()  # Google Analytics 측정 ID (G-로 시작, 비밀값 아님). 없으면 통계를 켜지 않는다
 PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200% 확대에서도 흐리지 않게)
 SIZE_STEP = 0.1                # 크기 막대의 한 칸. 이 칸마다 계이름 위치를 미리 계산해서 브라우저로 보낸다
 RESULT_TTL = 120               # 변환이 끝났는데 브라우저가 결과를 안 받아가면 이 시간(초) 뒤에 메모리에서 버린다
@@ -382,6 +383,7 @@ def styles():
         "hands": [{"value": v, "name": n} for v, n in HANDS.items()],
         "default": {"font": Style.font, "color": Style.color, "size": Style.size, "hands": Style.hands},
         "size": {"min": SIZE_MIN, "max": SIZE_MAX},
+        "analytics": GA_ID,
     }
 
 

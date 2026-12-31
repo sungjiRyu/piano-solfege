@@ -687,3 +687,20 @@ html.theme-fade .style-details, html.theme-fade .chip, html.theme-fade .segmente
 .report-hint { margin: -2px 0 12px; text-align: center; font-size: 14px; color: var(--muted); }
 .report-hint .link-button { color: var(--accent-ink); font-weight: 600; }
 .error-help .link-button { color: var(--accent-ink); font-weight: 600; }
+
+/* ---------- 이용 통계 안내 ---------- */
+.consent {
+  position: fixed; z-index: 20; left: 16px; right: 16px; bottom: 16px;
+  max-width: 640px; margin: 0 auto; padding: 14px 16px;
+  display: flex; align-items: center; gap: 12px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  font-size: 14px; line-height: 1.5;
+}
+.consent[hidden] { display: none; }
+.consent p { margin: 0; flex: 1; }
+.consent-actions { display: flex; gap: 8px; }
+.consent-actions .btn { min-height: 44px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .consent { flex-direction: column; align-items: stretch; }
+  .consent-actions .btn { flex: 1; }
+}
