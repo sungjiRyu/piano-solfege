@@ -23,7 +23,6 @@ const state = {
   example: null,        // 첫 화면 예시 악보의 크기별 배치 데이터
   styleTouched: false,  // 사용자가 스타일을 직접 바꿨는지 (다시 올린 악보의 이전 스타일을 덮어쓸지 정할 때)
   pollTimer: null,
-  startedAt: 0,         // 변환을 시작한 시각 (이용 통계의 걸린 시간)
   holding: null,        // 연결을 열어둔 작업 번호 (holdConnection)
   progress: null,       // 변환 중 화면 상태 (예상 시간, 진행 막대, 상식 카드)
   lastError: "",        // 마지막으로 화면에 띄운 오류 문구 (오류 신고에 함께 보낸다)
@@ -75,9 +74,20 @@ function bindTheme() {
   });
 }
 
+// 이용 통계: 쿠키 없이 횟수만 센다 (server/stats.py). 실패해도 화면에는 영향이 없다
+function count(url, body) {
+  fetch(url, {
+    method: "POST", keepalive: true,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
 async function init() {
+  count("/api/visit", {
+    referrer: document.referrer.slice(0, 2000),
+    utm: (new URLSearchParams(location.search).get("utm_source") || "").slice(0, 200),
+  });
   state.styles = await (await fetch("/api/styles")).json();
-  Analytics.init(state.styles.analytics);
   state.style = { ...state.styles.default };
   injectFontFaces(state.styles.fonts);
   buildStylePanel();
@@ -275,7 +285,6 @@ async function downloadPdf(e) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     state.downloaded = true;
-    Analytics.track("pdf_download", { font, hands });
   } catch (err) {
     state.lastError = err.message || "PDF를 만들지 못했어요. 잠시 후 다시 시도해주세요.";
     alert(state.lastError);
@@ -312,7 +321,8 @@ async function loadFreeScores() {
     // 제목과 작곡가는 글자로만 넣는다 (HTML로 해석되지 않게)
     card.querySelector(".score-title").textContent = s.title;
     card.querySelector(".score-meta").textContent = `${s.composer} · ${s.pages}페이지`;
-    card.querySelector(".btn").addEventListener("click", () => Analytics.track("free_score_download", { score: s.title }));
+    const file = s.pdf.split("/").pop().replace(/\.pdf$/, "");
+    card.querySelector(".btn").addEventListener("click", () => count("/api/free-score", { file }));
     list.appendChild(card);
   }
 }
@@ -369,8 +379,6 @@ async function upload(file) {
   state.file = file;
   state.filename = file.name;
   state.downloaded = false;
-  state.startedAt = Date.now();
-  Analytics.track("convert_start");
   showStep("progress");
   $("#progress-file").textContent = file.name;
   startProgress();
@@ -610,7 +618,6 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function showProgressError(msg) {
-  Analytics.track("convert_error");
   stopProgress();
   setTabTitle("⚠️");
   $(".progress-card").hidden = true;
@@ -661,7 +668,6 @@ async function showResult() {
   applyStyle();
   showStep("result");
   goToPage(1);
-  Analytics.track("convert_done", { pages: state.pages, seconds: Math.round((Date.now() - state.startedAt) / 1000) });
 }
 
 // 계이름을 달았던 PDF를 다시 올린 경우: 서버가 기존 계이름을 지웠다고 알리고,
@@ -846,7 +852,6 @@ function bindReport() {
         const body = await res.json().catch(() => ({}));
         throw new Error(typeof body.detail === "string" ? body.detail : "신고를 보내지 못했어요. 잠시 후 다시 시도해주세요.");
       }
-      Analytics.track("report_sent");
       form.reset();
       $("#report-count").textContent = "0";
       form.hidden = true;

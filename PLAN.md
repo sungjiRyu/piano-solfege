@@ -482,16 +482,23 @@ prototype/       기술 검증용 (overlay.py는 piano_solfege로 대체됨, eva
 - IP는 `X-Forwarded-For`의 **맨 끝 값**을 쓴다. 앞쪽 값은 사용자가 지어낼 수 있다. IPv6는 앞 64비트를 한 사람으로 본다
 - 형식이 틀렸거나 이미 계이름이 있어서 바로 거절한 파일은 세지 않는다. 변환을 시작한 뒤 실패한 것은 센다
 
-## 7-6. 이용 건수와 이용 통계 (2026-12-31)
-- **이용 건수** (`server/store.py`): Firestore `daily/날짜` 문서에 숫자만 더한다. 모든 이용이 정확히 세어진다
-  - `uploads` 변환 시작, `done` 완료, `failed` 실패, `pages` 변환한 쪽수, `downloads` PDF 다운로드
-  - 한도를 넘어 거절한 첫 업로드도 `uploads`에 1로 들어갈 수 있다
-- **이용 통계** (`web/analytics.js`): Google Analytics. 유입 경로, 실시간 접속자, 어느 단계에서 나가는지 본다
-  - 처음부터 켜져 있고, 화면 맨 아래에 안내와 "통계 끄기" 버튼이 있다. 끄면 전송을 멈추고 쿠키를 지우며, 다음부터 Google 코드를 불러오지 않는다
-  - 처음에는 허용/거절 안내 상자를 띄웠는데 사용자(운영자) 결정으로 없앴다. 유럽 등에서 홍보하려면 동의를 먼저 받는 방식을 다시 검토한다
-  - 보내는 행동: `convert_start`, `convert_done`(쪽수, 걸린 초), `convert_error`, `pdf_download`(글꼴, 손), `free_score_download`(곡), `report_sent`
-  - 악보, 파일 이름, 오류 문구는 보내지 않는다. 광고 기능은 끈다
-  - 환경변수 `GA_MEASUREMENT_ID`(G-로 시작, 비밀값 아님)가 없으면 안내도 통계도 꺼진다
+## 7-6. 이용 통계 (2026-12-31)
+- 우리 서버가 **쿠키 없이 숫자만** 센다 (`server/stats.py`, `server/store.py`). 날짜마다 Firestore 문서 하나(`daily/2026-12-31`)에 더한다
+- Google Analytics는 동의 안내가 사용자 경험을 해쳐서 쓰지 않기로 했다. 대신 같은 사람이 다시 왔는지는 알 수 없다
+
+| 항목 | 세는 때 |
+|---|---|
+| `visits`, `source/`, `device/`, `browser/`, `language/` | 화면을 열 때. 로봇은 빼고, 유입은 `?utm_source=`를 먼저 본다 |
+| `uploads`, `hour/` | 변환을 시작할 때 |
+| `done`, `pages`, `seconds`, `kind/`(컴퓨터·스캔) | 변환이 끝날 때. 평균 시간은 `seconds ÷ done` |
+| `failed`, `fail/` | 변환에 실패할 때 (이유별) |
+| `downloads`, `font/`, `color/`, `hands/` | PDF를 받을 때 |
+| `free_scores`, `free_score/` | 무료 악보를 받을 때 |
+| `blocked/` | 하루 한도에 막혔을 때 |
+
+- 악보, 파일 이름, IP는 넣지 않는다. 방문은 한 IP당 하루 200번, 전체 1만 번까지만 센다 (장난과 요금 방지)
+- 내 컴퓨터에서는 메모리에만 세고 끄면 사라진다
+- 한도를 넘어 거절한 첫 업로드도 `uploads`에 1로 들어갈 수 있다
 
 ## 8. 향후 기능: 계이름 위치 직접 수정
 

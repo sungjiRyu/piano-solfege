@@ -24,6 +24,15 @@ _lock = threading.Lock()
 _day = ""
 _per_ip: dict[str, int] = {}
 _total = 0
+_blocked = 0
+MAX_BLOCKED = 200   # 하루에 기록하는 막힌 횟수. 막힌 뒤에도 계속 시도해서 저장 횟수를 늘리지 못하게
+
+
+def _count_blocked(why: str):
+    global _blocked
+    if _blocked < MAX_BLOCKED:
+        _blocked += 1
+        store.record({f"blocked/{why}": 1})
 
 
 def client_ip(request: Request) -> str:
@@ -46,28 +55,29 @@ def client_ip(request: Request) -> str:
 
 def count_upload(ip: str):
     """업로드 한 번을 센다. 한도를 넘으면 429 오류를 낸다. (Firestore를 기다리므로 스레드에서 부른다)"""
-    global _day, _total
+    global _day, _total, _blocked
     with _lock:
         day = store.today()
         if day != _day:
-            _day, _total = day, 0
+            _day, _total, _blocked = day, 0, 0
             _per_ip.clear()
         if DAILY_PER_IP and _per_ip.get(ip, 0) >= DAILY_PER_IP:
             log.info("업로드 제한: 한 사람 하루 %d곡을 넘음", DAILY_PER_IP)
+            _count_blocked("한 사람 한도")
             raise HTTPException(429, f"하루에 {DAILY_PER_IP}곡까지 변환할 수 있어요. 내일 다시 이용해주세요.")
-        if DAILY_TOTAL and _total < DAILY_TOTAL:
+        over = bool(DAILY_TOTAL) and _total >= DAILY_TOTAL
+        if not over:
             _total += 1
-            if store.ON_CLOUD_RUN:
-                try:
-                    _total = max(_total, store.add(day, uploads=1)["uploads"])
-                except store.ERRORS as e:
-                    # 저장소가 잠깐 안 되더라도 서비스는 계속한다. 이 서버가 센 횟수로 제한한다
-                    log.warning("오늘 전체 횟수를 저장하지 못함 (%s) → 메모리 값 %d로 제한",
-                                getattr(e, "code", None) or type(e).__name__, _total)
-            over = _total > DAILY_TOTAL
-        else:
-            over = bool(DAILY_TOTAL)
+            try:
+                counts = store.add(day, {"uploads": 1, f"hour/{store.now_kst().tm_hour:02d}시": 1})
+                _total = max(_total, counts["uploads"])
+            except store.ERRORS as e:
+                # 저장소가 잠깐 안 되더라도 서비스는 계속한다. 이 서버가 센 횟수로 제한한다
+                log.warning("오늘 전체 횟수를 저장하지 못함 (%s) → 메모리 값 %d로 제한",
+                            getattr(e, "code", None) or type(e).__name__, _total)
+            over = bool(DAILY_TOTAL) and _total > DAILY_TOTAL
         if over:
             log.warning("업로드 제한: 오늘 전체 %d곡을 넘음", DAILY_TOTAL)
+            _count_blocked("전체 한도")
             raise HTTPException(429, "오늘은 준비한 변환 횟수를 모두 썼어요. 내일 다시 이용해주세요.")
         _per_ip[ip] = _per_ip.get(ip, 0) + 1
