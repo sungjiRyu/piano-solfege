@@ -4,6 +4,7 @@
 """
 import re
 import threading
+import time
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Request, Response
@@ -18,6 +19,9 @@ router = APIRouter()
 EVENTS_PER_IP = 200     # 한 사람(IP)이 하루에 셀 수 있는 횟수. 장난으로 숫자를 부풀리지 못하게
 EVENTS_PER_DAY = 10000  # 전체 하루 횟수. Firestore 무료 한도(하루 쓰기 2만)를 넘지 않게
 MAX_SOURCES = 40        # 하루에 새로 만들 수 있는 유입 경로 이름 수
+
+SCREEN_TTL = 130        # 이 시간(초) 안에 신호를 보낸 화면을 '지금 열려 있음'으로 본다 (화면은 60초마다 보낸다)
+MAX_SCREENS = 5000
 
 REFERRERS = {"instagram.com": "인스타그램", "naver.com": "네이버", "google.com": "구글", "google.co.kr": "구글",
              "daum.net": "다음", "kakao.com": "카카오", "youtube.com": "유튜브", "facebook.com": "페이스북",
@@ -34,6 +38,7 @@ _lock = threading.Lock()
 _day = ""
 _events: dict[str, int] = {}
 _sources: set[str] = set()
+_screens: dict[str, float] = {}   # 화면을 열 때마다 만드는 임시 번호 → 마지막 신호 시각. 저장하지 않는다
 
 
 def _allow(ip: str) -> bool:
@@ -83,6 +88,19 @@ class Visit(BaseModel):
     utm: str = Field("", max_length=200)
 
 
+class Ping(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-f-]{8,40}$")
+
+
+def open_screens() -> int:
+    """지금 열려 있는 화면 수. 오래된 것은 지운다."""
+    with _lock:
+        old = time.time() - SCREEN_TTL
+        for k in [k for k, t in _screens.items() if t < old]:
+            del _screens[k]
+        return len(_screens)
+
+
 class FreeScore(BaseModel):
     file: str = Field(pattern=r"^[a-z0-9-]{1,60}$")
 
@@ -99,6 +117,15 @@ async def visit(v: Visit, request: Request):
             "browser/" + browser_name(ua): 1,
             "language/" + LANGUAGES.get(lang, "기타"): 1,
         })
+    return Response(status_code=204)
+
+
+@router.post("/api/ping", status_code=204)
+def ping(p: Ping):
+    """화면이 열려 있다는 신호"""
+    if p.id in _screens or open_screens() < MAX_SCREENS:
+        with _lock:
+            _screens[p.id] = time.time()
     return Response(status_code=204)
 
 
