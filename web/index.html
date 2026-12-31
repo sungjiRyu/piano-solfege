@@ -190,7 +190,8 @@
   <footer class="foot">
     올린 악보는 변환하는 동안에만 임시로 처리하고, 끝나면 바로 삭제해요. 서버에 저장하지 않아요.<br>
     하루 이용 건수는 숫자로만 기록하고, 접속 기록(IP, 브라우저 종류)은 30일 뒤 삭제돼요.
-    <button type="button" class="link-button" id="consent-open" hidden>이용 통계 설정</button><br>
+    <span id="analytics-note" hidden><br>서비스를 고치는 데 쓰려고 이용 통계(Google Analytics, 쿠키 사용)를 모아요. 악보와 파일 이름은 보내지 않아요.
+    <button type="button" class="link-button" id="analytics-toggle">통계 끄기</button></span><br>
     악보 인식: <a href="https://github.com/Audiveris/audiveris" target="_blank" rel="noopener">Audiveris</a> ·
     글꼴: 나눔고딕, 도현, 주아, 고운돋움, 나눔명조, 나눔펜 (SIL Open Font License) ·
     예시·무료 악보: <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a> (퍼블릭 도메인)
@@ -199,15 +200,6 @@
     <a href="https://github.com/sungjiRyu/piano-solfege/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">오픈소스 라이선스 안내</a> ·
     <button type="button" class="link-button" data-action="report">오류 신고·문의</button>
   </footer>
-
-  <!-- 이용 통계 안내: 허용을 눌러야 Google Analytics를 불러온다 (analytics.js) -->
-  <section class="consent" id="consent" aria-label="이용 통계 안내" hidden>
-    <p>서비스를 고치는 데 쓰려고 <b>이용 통계</b>(Google Analytics, 쿠키 사용)를 모아도 될까요? 악보와 파일 이름은 보내지 않아요.</p>
-    <div class="consent-actions">
-      <button type="button" class="btn" id="consent-no">거절</button>
-      <button type="button" class="btn" id="consent-yes">허용</button>
-    </div>
-  </section>
 
   <!-- 오류 신고 창: 보낸 글은 서버에 저장하지 않고 운영자의 디스코드 채널로 바로 넘긴다 -->
   <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-title">

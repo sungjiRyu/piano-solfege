@@ -487,7 +487,8 @@ prototype/       기술 검증용 (overlay.py는 piano_solfege로 대체됨, eva
   - `uploads` 변환 시작, `done` 완료, `failed` 실패, `pages` 변환한 쪽수, `downloads` PDF 다운로드
   - 한도를 넘어 거절한 첫 업로드도 `uploads`에 1로 들어갈 수 있다
 - **이용 통계** (`web/analytics.js`): Google Analytics. 유입 경로, 실시간 접속자, 어느 단계에서 나가는지 본다
-  - **허용을 누른 사람만** 센다. 누르기 전에는 Google 코드를 불러오지 않는다. 화면 아래 "이용 통계 설정"에서 바꿀 수 있고, 거절로 바꾸면 쿠키도 지운다
+  - 처음부터 켜져 있고, 화면 맨 아래에 안내와 "통계 끄기" 버튼이 있다. 끄면 전송을 멈추고 쿠키를 지우며, 다음부터 Google 코드를 불러오지 않는다
+  - 처음에는 허용/거절 안내 상자를 띄웠는데 사용자(운영자) 결정으로 없앴다. 유럽 등에서 홍보하려면 동의를 먼저 받는 방식을 다시 검토한다
   - 보내는 행동: `convert_start`, `convert_done`(쪽수, 걸린 초), `convert_error`, `pdf_download`(글꼴, 손), `free_score_download`(곡), `report_sent`
   - 악보, 파일 이름, 오류 문구는 보내지 않는다. 광고 기능은 끈다
   - 환경변수 `GA_MEASUREMENT_ID`(G-로 시작, 비밀값 아님)가 없으면 안내도 통계도 꺼진다
