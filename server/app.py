@@ -40,6 +40,7 @@ from piano_solfege.precheck import music_pages
 from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
 from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
+from server import store
 from server.limits import client_ip, count_upload
 from server.report import router as report_router
 
@@ -329,6 +330,9 @@ def process(job: Job):
         wipe(job)  # 성공이든 실패든 디스크에 남기지 않는다
         if job.status == "error":
             job.finished = time.time()
+            store.record(failed=1)
+        else:
+            store.record(done=1, pages=len(job.music_pages))
 
 
 def find_job(job_id: str) -> Job:
@@ -535,7 +539,7 @@ def check_layout(layout, page_sizes):
 
 
 @app.post("/api/render")
-async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.font),
+async def render(background: BackgroundTasks, file: UploadFile, layout: UploadFile, font: str = Form(Style.font),
                  color: str = Form(Style.color), hands: str = Form(Style.hands)):
     """PDF를 만들어 돌려준다. 서버에 저장된 게 없으므로 브라우저가 원본 PDF와 계이름 위치를 다시 보낸다.
 
@@ -562,6 +566,7 @@ async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.fo
     pdf = await run_in_threadpool(make)
     log.info("PDF 만들기: %s / %s / 크기 %.1f / %s (%dKB, 저장하지 않음)", style.font, style.color, style.size,
              HANDS[style.hands], len(pdf) // 1024)
+    background.add_task(store.record, downloads=1)
     # 맥에서 올린 한글 파일 이름은 자모가 풀린 형태(NFD)일 수 있어서 합친 형태(NFC)로 맞춘다
     stem = unicodedata.normalize("NFC", Path(file.filename or "악보.pdf").stem)
     if stem.endswith("_계이름"):  # 다시 올린 파일이면 '_계이름_계이름'이 되지 않게
