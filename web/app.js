@@ -74,7 +74,19 @@ function bindTheme() {
   });
 }
 
+// 이용 통계: 쿠키 없이 횟수만 센다 (server/stats.py). 실패해도 화면에는 영향이 없다
+function count(url, body) {
+  fetch(url, {
+    method: "POST", keepalive: true,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).catch(() => {});
+}
+
 async function init() {
+  count("/api/visit", {
+    referrer: document.referrer.slice(0, 2000),
+    utm: (new URLSearchParams(location.search).get("utm_source") || "").slice(0, 200),
+  });
   state.styles = await (await fetch("/api/styles")).json();
   state.style = { ...state.styles.default };
   injectFontFaces(state.styles.fonts);
@@ -309,6 +321,8 @@ async function loadFreeScores() {
     // 제목과 작곡가는 글자로만 넣는다 (HTML로 해석되지 않게)
     card.querySelector(".score-title").textContent = s.title;
     card.querySelector(".score-meta").textContent = `${s.composer} · ${s.pages}페이지`;
+    const file = s.pdf.split("/").pop().replace(/\.pdf$/, "");
+    card.querySelector(".btn").addEventListener("click", () => count("/api/free-score", { file }));
     list.appendChild(card);
   }
 }

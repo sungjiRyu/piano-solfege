@@ -40,8 +40,10 @@ from piano_solfege.precheck import music_pages
 from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
 from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
+from server import store
 from server.limits import client_ip, count_upload
 from server.report import router as report_router
+from server.stats import router as stats_router
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data" / "jobs"
@@ -263,10 +265,21 @@ def build_result(job: Job, sheets):
     return gzip.compress(raw, 6), stats
 
 
+def is_scan(pdf, page_no: int) -> bool:
+    """쪽의 80% 이상을 사진 한 장이 덮으면 스캔 악보로 본다 (이용 통계용)"""
+    try:
+        with pymupdf.open(pdf) as doc:
+            page = doc[page_no - 1]
+            return any(abs(pymupdf.Rect(i["bbox"]) & page.rect) > 0.8 * abs(page.rect) for i in page.get_image_info())
+    except Exception:  # 통계 때문에 변환이 실패하면 안 된다
+        return False
+
+
 def process(job: Job):
     job.status = "processing"
     job.stage = "check"
     started = time.time()
+    stat = {"failed": 1, "fail/기타": 1}  # 이용 통계에 더할 숫자. 성공하면 바꾼다
     log.info("[%s] 처리 시작 (대기 %.1f초)", job.short, started - job.created)
     try:
         pdf = job.dir / "original.pdf"
@@ -284,6 +297,7 @@ def process(job: Job):
         if not pages:
             raise OmrError(NOT_MUSIC)
         job.music_pages = pages
+        kind = "스캔 악보" if is_scan(pdf, pages[0]) else "컴퓨터 악보"
         job.staves = sum(staves[p - 1] for p in pages)
         job.estimate = ETA_BASE + per_staff_seconds() * job.staves
 
@@ -314,14 +328,17 @@ def process(job: Job):
         wipe(job)
         job.result_gz = result
         job.finished = time.time()
+        stat = {"done": 1, "pages": len(pages), "seconds": round(time.time() - started), f"kind/{kind}": 1}
         job.progress, job.stage, job.status = 1.0, "done", "done"
     except OmrTimeout as e:
         log.warning("[%s] 시간 초과: %s", job.short, e)
         job.status, job.error = "error", TOO_SLOW
+        stat = {"failed": 1, "fail/시간 초과": 1}
     except OmrError as e:
         first, _, detail = str(e).partition("\n")
         log.warning("[%s] 실패: %s%s", job.short, first, f"\n{detail}" if detail else "")
         job.status, job.error = "error", first
+        stat = {"failed": 1, "fail/악보를 못 찾음" if first == NOT_MUSIC else "fail/인식 실패": 1}
     except Exception as e:  # 예상하지 못한 오류도 사용자에게 알린다
         log.exception("[%s] 예상하지 못한 오류", job.short)
         job.status, job.error = "error", f"처리 중 오류가 났어요: {e}"
@@ -329,6 +346,7 @@ def process(job: Job):
         wipe(job)  # 성공이든 실패든 디스크에 남기지 않는다
         if job.status == "error":
             job.finished = time.time()
+        store.record(stat)
 
 
 def find_job(job_id: str) -> Job:
@@ -562,6 +580,10 @@ async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.fo
     pdf = await run_in_threadpool(make)
     log.info("PDF 만들기: %s / %s / 크기 %.1f / %s (%dKB, 저장하지 않음)", style.font, style.color, style.size,
              HANDS[style.hands], len(pdf) // 1024)
+    # 응답을 보낸 뒤에는 Cloud Run이 CPU를 거의 주지 않으므로 보내기 전에 센다
+    await run_in_threadpool(store.record, {
+        "downloads": 1, f"font/{style.font}": 1, f"hands/{HANDS[style.hands]}": 1,
+        f"color/{style.color if style.color in COLORS else '직접 고른 색'}": 1})
     # 맥에서 올린 한글 파일 이름은 자모가 풀린 형태(NFD)일 수 있어서 합친 형태(NFC)로 맞춘다
     stem = unicodedata.normalize("NFC", Path(file.filename or "악보.pdf").stem)
     if stem.endswith("_계이름"):  # 다시 올린 파일이면 '_계이름_계이름'이 되지 않게
@@ -571,6 +593,7 @@ async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.fo
         "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}", **NO_STORE})
 
 
+app.include_router(stats_router)   # 방문 통계 (server/stats.py)
 app.include_router(report_router)  # 오류 신고 → 디스코드 (server/report.py)
 
 # 폰트(미리보기 웹폰트)와 화면 파일. API 경로보다 뒤에 등록해야 API가 가려지지 않는다.
