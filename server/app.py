@@ -28,7 +28,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pymupdf
-from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -40,6 +40,7 @@ from piano_solfege.precheck import music_pages
 from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
 from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
+from server.limits import client_ip, count_upload
 from server.report import router as report_router
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -381,7 +382,7 @@ def styles():
 
 
 @app.post("/api/jobs")
-async def create_job(file: UploadFile):
+async def create_job(file: UploadFile, request: Request):
     data, page_sizes = await read_pdf_upload(file)
 
     # 이미 계이름을 단 PDF면 계이름 레이어를 지워서 원본 악보로 되돌린다 (두 겹으로 찍히지 않게)
@@ -396,6 +397,7 @@ async def create_job(file: UploadFile):
         if n:
             log.info("계이름 악보로 보여서 거절 (레이어 없음, 계이름 %d곳)", n)
             raise HTTPException(422, ALREADY_LABELED)
+    await run_in_threadpool(count_upload, client_ip(request))  # 거절한 파일은 세지 않는다
 
     job = Job(id=uuid.uuid4().hex, pages=len(page_sizes), page_sizes=page_sizes,
               reuploaded=layer_info["found"], prev_style=layer_info["style"])
