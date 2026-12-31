@@ -39,6 +39,7 @@ const sizeKey = (size) => Number(size).toFixed(1);
 init();
 bindTheme();
 bindReport();
+bindPrivacy();
 
 // ---------------------------------------------------------------------------
 // 밝은 / 어두운 모드
@@ -798,6 +799,17 @@ function currentScreen() {
   if (!$("#step-result").hidden) return `결과 ${state.page}/${state.pages}쪽`;
   if (!$("#step-progress").hidden) return "변환 중";
   return "업로드";
+}
+
+// 개인정보 처리방침 창. 문의 창 위에도 겹쳐 뜨고, 닫으면 쓰던 문의로 돌아간다
+function bindPrivacy() {
+  const dialog = $("#privacy-dialog");
+  document.querySelectorAll('[data-action="privacy"]').forEach((b) => b.addEventListener("click", () => {
+    dialog.showModal();
+    $(".privacy-body").scrollTop = 0;
+  }));
+  $('[data-action="privacy-close"]').addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
 }
 
 function bindReport() {
