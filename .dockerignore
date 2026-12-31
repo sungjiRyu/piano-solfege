@@ -1,0 +1,11 @@
+# 필요한 것만 넣는다 (개인 악보, 비밀 설정, 로그가 이미지에 들어가지 않게)
+*
+!requirements.txt
+!LICENSE
+!THIRD_PARTY_NOTICES.md
+!fonts
+!piano_solfege
+!server
+!web
+**/__pycache__
+**/.DS_Store
