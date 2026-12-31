@@ -40,6 +40,8 @@ RUN useradd --create-home app && mkdir -p data logs && chown app data logs
 USER app
 
 ENV AUDIVERIS_PATH=/opt/audiveris/bin/Audiveris PYTHONUNBUFFERED=1 PORT=8080
+# 요금을 지키는 하루 한도: 한 사람당 10곡, 전체 100곡 (0이면 제한 없음)
+ENV DAILY_PER_IP=10 DAILY_TOTAL=100
 EXPOSE 8080
 # 작업 상태가 메모리에 있어서 작업자(worker)는 반드시 1개
 CMD ["sh", "-c", "exec /venv/bin/uvicorn server.app:app --host 0.0.0.0 --port ${PORT}"]

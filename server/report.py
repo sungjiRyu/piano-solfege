@@ -21,6 +21,8 @@ from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from server.limits import client_ip
+
 ROOT = Path(__file__).resolve().parent.parent
 log = logging.getLogger("piano_solfege")
 router = APIRouter()
@@ -131,8 +133,7 @@ async def report(r: Report, request: Request):
     if not url:
         log.warning("오류 신고를 받았지만 DISCORD_WEBHOOK_URL이 없어서 보내지 못함")
         raise HTTPException(503, "지금은 신고를 받을 수 없어요. 잠시 후 다시 시도해주세요.")
-    ip = request.client.host if request.client else "?"
-    if not _allow(ip):
+    if not _allow(client_ip(request)):
         raise HTTPException(429, "신고가 너무 많이 들어왔어요. 잠시 후 다시 보내주세요.")
     try:
         await run_in_threadpool(_send, url, _payload(r))
