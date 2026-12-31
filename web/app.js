@@ -87,6 +87,12 @@ async function init() {
     referrer: document.referrer.slice(0, 2000),
     utm: (new URLSearchParams(location.search).get("utm_source") || "").slice(0, 200),
   });
+  // 지금 열려 있는 화면 수를 세는 신호. 번호는 화면을 열 때마다 새로 만들고, 다른 탭을 보는 동안에는 보내지 않는다
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const ping = () => { if (!document.hidden) count("/api/ping", { id }); };
+  ping();
+  setInterval(ping, 60000);
+  document.addEventListener("visibilitychange", ping);
   state.styles = await (await fetch("/api/styles")).json();
   state.style = { ...state.styles.default };
   injectFontFaces(state.styles.fonts);

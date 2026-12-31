@@ -41,6 +41,7 @@ from piano_solfege.render import render_pdf
 from piano_solfege.solfege import assign_labels
 from piano_solfege.styles import COLORS, FONTS, HANDS, SIZE_MAX, SIZE_MIN, Style
 from server import store
+from server.admin import router as admin_router
 from server.limits import client_ip, count_upload
 from server.report import router as report_router
 from server.stats import router as stats_router
@@ -593,6 +594,7 @@ async def render(file: UploadFile, layout: UploadFile, font: str = Form(Style.fo
         "Content-Disposition": f"attachment; filename=\"solfege.pdf\"; filename*=UTF-8''{quote(name)}", **NO_STORE})
 
 
+app.include_router(admin_router)   # 관리자용 통계 화면 (server/admin.py)
 app.include_router(stats_router)   # 방문 통계 (server/stats.py)
 app.include_router(report_router)  # 오류 신고 → 디스코드 (server/report.py)
 
