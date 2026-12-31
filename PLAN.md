@@ -260,6 +260,7 @@ prototype/       기술 검증용 (overlay.py는 piano_solfege로 대체됨, eva
 - 주소에 작업 번호(`#id`)를 붙여서 새로고침해도 이어서 볼 수 있음
 
 ### 무료 악보 받기 (2026-12-14)
+- **2026-12-31부터 숨김**: 첫 화면이 복잡해 보여서 뺐다. 파일과 코드는 그대로 있고, `web/index.html`의 `free-scores`에서 `hidden`을 지우면 다시 보인다
 - Mutopia Project에서 곡 정보 페이지의 Copyright가 **Public Domain**인 곡만 골라 8곡 제공 (`web/scores/`, 약 1.1MB)
   | 곡 | 난이도 | 페이지 | 변환 확인 (계이름 묶음 / 겹침 의심) |
   |---|---|---|---|

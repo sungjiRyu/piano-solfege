@@ -299,6 +299,7 @@ async function downloadPdf(e) {
 // ---------------------------------------------------------------------------
 
 async function loadFreeScores() {
+  if ($(".free-scores").hidden) return;  // 숨겨둔 동안에는 목록과 그림을 받지 않는다
   let scores;
   try {
     scores = await (await fetch("scores/scores.json")).json();
