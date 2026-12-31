@@ -52,6 +52,7 @@ PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200
 SIZE_STEP = 0.1                # 크기 막대의 한 칸. 이 칸마다 계이름 위치를 미리 계산해서 브라우저로 보낸다
 RESULT_TTL = 120               # 변환이 끝났는데 브라우저가 결과를 안 받아가면 이 시간(초) 뒤에 메모리에서 버린다
 ERROR_TTL = 300                # 실패한 작업의 안내 문구를 보관하는 시간 (초)
+JPEG_OVER = 1024 * 1024         # 페이지 이미지(PNG)가 이보다 크면 스캔 악보로 보고 JPEG로 줄인다
 SWEEP_SECONDS = 15             # 오래된 작업을 치우는 간격 (초)
 MAX_LAYOUT_BYTES = 8 * 1024 * 1024  # 다운로드 때 받는 계이름 위치 데이터 최대 크기
 MAX_LABELS = 20000             # 문서 하나의 계이름 최대 개수 (다운로드 때 받은 데이터 검사)
@@ -224,6 +225,20 @@ def sweeper():
 # 작업 처리 (대기열의 일꾼 스레드에서 실행)
 # ---------------------------------------------------------------------------
 
+def image_uri(png: bytes) -> str:
+    """페이지 이미지를 화면에 바로 넣을 수 있는 글자로 바꾼다.
+
+    컴퓨터 악보는 PNG가 작고 선명하다. 스캔 악보는 사진이라 PNG가 쪽당 몇 MB여서 JPEG로 줄인다.
+    (Cloud Run은 응답 하나가 32MB를 넘으면 보내지 못한다)
+    """
+    kind, data = "png", png
+    if len(png) > JPEG_OVER:
+        jpg = pymupdf.Pixmap(png).tobytes("jpeg", jpg_quality=80)
+        if len(jpg) < len(png):
+            kind, data = "jpeg", jpg
+    return f"data:image/{kind};base64," + base64.b64encode(data).decode()
+
+
 def build_result(job: Job, sheets):
     """브라우저로 보낼 결과를 만든다: 페이지 이미지 + 크기별 계이름 위치.
 
@@ -233,8 +248,7 @@ def build_result(job: Job, sheets):
     layouts = {f"{z:.1f}": layout_document(sheets, job.page_sizes, z) for z in size_steps()}
     pages = []
     for i in range(job.pages):
-        png = (job.dir / f"page-{i + 1}.png").read_bytes()
-        pages.append({"image": "data:image/png;base64," + base64.b64encode(png).decode()})
+        pages.append({"image": image_uri((job.dir / f"page-{i + 1}.png").read_bytes())})
     raw = json.dumps({
         "pages": pages, "layouts": layouts, "skipped": job.skipped,
         "reuploaded": job.reuploaded, "prev_style": job.prev_style,
