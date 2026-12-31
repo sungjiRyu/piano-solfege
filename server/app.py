@@ -8,11 +8,13 @@
 실행: .venv/bin/uvicorn server.app:app --port 8000   (프로젝트 폴더에서)
 로그: 실행한 터미널 창 + logs/server.log
 """
+import asyncio
 import base64
 import gzip
 import json
 import logging
 import math
+import os
 import re
 import shutil
 import threading
@@ -27,7 +29,7 @@ from urllib.parse import quote
 
 import pymupdf
 from fastapi import BackgroundTasks, FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -47,12 +49,13 @@ FONT_DIR = ROOT / "fonts"
 
 MAX_BYTES = 20 * 1024 * 1024   # 업로드 최대 20MB
 MAX_PAGES = 10                 # 최대 10페이지
-MAX_CONCURRENT = 2             # 동시에 악보 인식하는 개수 (서버 부담의 대부분)
+MAX_CONCURRENT = int(os.environ.get("MAX_CONCURRENT", 2))  # 동시에 악보 인식하는 개수 (서버 부담의 대부분)
 PREVIEW_DPI = 200              # 미리보기 페이지 이미지 해상도 (200% 확대에서도 흐리지 않게)
 SIZE_STEP = 0.1                # 크기 막대의 한 칸. 이 칸마다 계이름 위치를 미리 계산해서 브라우저로 보낸다
 RESULT_TTL = 120               # 변환이 끝났는데 브라우저가 결과를 안 받아가면 이 시간(초) 뒤에 메모리에서 버린다
 ERROR_TTL = 300                # 실패한 작업의 안내 문구를 보관하는 시간 (초)
 JPEG_OVER = 1024 * 1024         # 페이지 이미지(PNG)가 이보다 크면 스캔 악보로 보고 JPEG로 줄인다
+HOLD_SECONDS = 10              # 변환 중 연결을 유지하려고 빈칸을 하나씩 보내는 간격 (초)
 SWEEP_SECONDS = 15             # 오래된 작업을 치우는 간격 (초)
 MAX_LAYOUT_BYTES = 8 * 1024 * 1024  # 다운로드 때 받는 계이름 위치 데이터 최대 크기
 MAX_LABELS = 20000             # 문서 하나의 계이름 최대 개수 (다운로드 때 받은 데이터 검사)
@@ -444,6 +447,26 @@ def remaining_seconds(job: Job):
     if job.stage == "labels":
         return ETA_AFTER
     return None
+
+
+@app.get("/api/jobs/{job_id}/hold")
+async def hold(job_id: str):
+    """변환이 끝날 때까지 끊지 않는 연결. 내용은 의미 없는 빈칸이다.
+
+    Cloud Run은 처리 중인 요청이 있을 때만 CPU를 준다. 변환은 업로드 응답을 보낸 뒤에 돌기 때문에,
+    화면이 이 연결을 열어두지 않으면 변환이 멈추다시피 느려진다. 항상 켜진 서버에서는 없어도 된다.
+    """
+    job = find_job(job_id)
+
+    async def body():
+        while job.status in ("queued", "processing"):
+            yield b" "
+            for _ in range(HOLD_SECONDS):
+                if job.status not in ("queued", "processing"):
+                    break
+                await asyncio.sleep(1)
+
+    return StreamingResponse(body(), media_type="text/plain", headers=NO_STORE)
 
 
 @app.get("/api/jobs/{job_id}/pages/{n}")

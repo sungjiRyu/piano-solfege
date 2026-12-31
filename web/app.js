@@ -23,6 +23,7 @@ const state = {
   example: null,        // 첫 화면 예시 악보의 크기별 배치 데이터
   styleTouched: false,  // 사용자가 스타일을 직접 바꿨는지 (다시 올린 악보의 이전 스타일을 덮어쓸지 정할 때)
   pollTimer: null,
+  holding: null,        // 연결을 열어둔 작업 번호 (holdConnection)
   progress: null,       // 변환 중 화면 상태 (예상 시간, 진행 막대, 상식 카드)
   lastError: "",        // 마지막으로 화면에 띄운 오류 문구 (오류 신고에 함께 보낸다)
 };
@@ -382,6 +383,17 @@ function showUploadError(msg) {
 // ② 변환 중
 // ---------------------------------------------------------------------------
 
+// 변환이 끝날 때까지 서버와 연결을 하나 열어둔다. Cloud Run은 열린 요청이 있을 때만 CPU를 주기 때문이다.
+// 받은 내용은 쓰지 않는다. 연결이 끊기면 다음 진행 확인 때 다시 연다.
+async function holdConnection(jobId) {
+  if (state.holding === jobId) return;
+  state.holding = jobId;
+  try {
+    await (await fetch(`/api/jobs/${jobId}/hold`)).text();
+  } catch { /* 연결이 끊김: poll()이 다시 연다 */ }
+  if (state.holding === jobId) state.holding = null;
+}
+
 async function poll() {
   clearTimeout(state.pollTimer);
   let job;
@@ -399,6 +411,7 @@ async function poll() {
     return showResult();
   }
   if (job.status === "error") return showProgressError(job.error);
+  holdConnection(state.jobId);
   updateProgress(job);
   state.pollTimer = setTimeout(poll, POLL_MS);
 }
